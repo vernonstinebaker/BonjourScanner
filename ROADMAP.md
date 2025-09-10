@@ -85,17 +85,18 @@ DeviceRepository | Thread-safe device mutations | ✅ Done | Actor-based reposit
 LoggingService | Ring buffer logs | ✅ Done | Already integrated with 400 message capacity
 SnapshotStore | Persist last scan snapshot | ✅ Done | JSON persistence with save/load methods
 
-### Phase B: View Models
-- DevicesViewModel (search/filter/sort + derived counts)
-- DeviceDetailViewModel (service grouping, icon logic, formatting)
+### Phase B: View Models ✅ COMPLETED
+- DevicesViewModel (search/filter/sort + derived counts) ✅ Done
+- DeviceDetailViewModel (service grouping, icon logic, formatting) ✅ Done
+- Integration into ContentView and DeviceDetailView ✅ Done
 
-### Phase C: Persistence & Offline
-- Snapshot load on launch; stale indicator until live updates.
-- Passive mode (no auto scan until user triggers).
-
-### Phase D: Network & Address Enhancements
+### Phase C: Network & Address Enhancements
 - IPv6 best address display + toggle.
 - Interface label per IP (en0, en1, etc.).
+
+### Phase D: Persistence & Offline
+- Snapshot load on launch; stale indicator until live updates.
+- Passive mode (no auto scan until user triggers).
 
 ### Phase E: UX Enhancements
 - Status indicator (Scanning / Paused / Refreshing).
@@ -223,6 +224,7 @@ Added network metadata display, manual scan controls (pause/resume/refresh), str
 - Code formatting: Fixed 19 warnings in BonjourScanner.swift by properly formatting long lines, adding consistent spacing, and breaking up complex expressions
 - Swift 6 compatibility: Resolved 4 actor isolation warnings in SnapshotStore by removing actor and using data transfer objects
 - Phase A: Completed - Core Decomposition with OUILoader, DeviceRepository integration, LoggingService integration, and SnapshotStore integration
+- Phase B: Completed - View Models with enhanced DevicesViewModel (search/filter/sort), DeviceDetailViewModel (service grouping, icon logic), and full UI integration
 
 ---
 Append future milestone notes below with date + summary.

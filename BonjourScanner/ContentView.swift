@@ -2,10 +2,10 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var scanner = BonjourScanner()
+    @StateObject private var devicesViewModel: DevicesViewModel
     @StateObject private var networkInfo = NetworkInfoService() // added network info provider
     @State private var selectedDeviceKey: String? = nil
     @State private var isSearchPresented = false
-    @State private var searchText = ""
 
     private let accentGreen = Color(red: 0/255, green: 235/255, blue: 150/255)
     private let cardBackground = Color(red: 28/255, green: 33/255, blue: 51/255).opacity(0.62)
@@ -14,25 +14,10 @@ struct ContentView: View {
         startPoint: .top, endPoint: .bottom
     )
 
-    // Filter keys with new ServiceInfo support
-    private var filteredKeys: [String] {
-        let keys = Array(scanner.devices.keys)
-        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return keys.sorted() }
-        let q = trimmed.lowercased()
-        return keys.filter { key in
-            guard let d = scanner.devices[key] else { return false }
-            if d.hostname.lowercased().contains(q) { return true }
-            if d.ips.contains(where: { $0.lowercased().contains(q) }) { return true }
-            if d.mac?.lowercased().contains(q) == true { return true }
-            if d.vendor?.lowercased().contains(q) == true { return true }
-            if d.deviceType?.lowercased().contains(q) == true { return true }
-            if d.services.contains(where: { svc in
-                let disp = svc.displayName.lowercased()
-                return disp.contains(q) || svc.name.lowercased().contains(q) || svc.type.lowercased().contains(q) || String(svc.port).contains(q)
-            }) { return true }
-            return false
-        }.sorted()
+    init() {
+        let scanner = BonjourScanner()
+        self._scanner = StateObject(wrappedValue: scanner)
+        self._devicesViewModel = StateObject(wrappedValue: DevicesViewModel(scanner: scanner))
     }
 
     var body: some View {
@@ -42,13 +27,13 @@ struct ContentView: View {
                 header
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        if scanner.devices.isEmpty {
+                        if devicesViewModel.devices.isEmpty {
                             Text("No devices discovered yet. (Give it a few seconds)")
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 40)
                         }
-                        ForEach(filteredKeys, id: \.self) { key in
-                            if let device = scanner.devices[key] {
+                        ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
+                            if let device = devicesViewModel.devices[key] {
                                 DeviceCardView(scanner: scanner, device: device, accentGreen: accentGreen, cardBackground: cardBackground)
                                     .padding(.horizontal)
                                     .onTapGesture { selectedDeviceKey = key }
@@ -146,16 +131,11 @@ struct ContentView: View {
             Rectangle().fill(Color.white.opacity(0.03)).frame(height: 1)
                 .padding(.horizontal, 6).padding(.bottom, 8)
             HStack(spacing: 0) {
-                StatView(number: scanner.devices.count, title: "Devices", accentGreen: accentGreen).frame(maxWidth: .infinity)
+                StatView(number: devicesViewModel.deviceCount, title: "Devices", accentGreen: accentGreen).frame(maxWidth: .infinity)
                 Divider().background(Color.white.opacity(0.03)).frame(height: 60)
-                StatView(number: scanner.devices.values.filter { !$0.ips.isEmpty }.count, title: "Online", accentGreen: accentGreen).frame(maxWidth: .infinity)
+                StatView(number: devicesViewModel.onlineCount, title: "Online", accentGreen: accentGreen).frame(maxWidth: .infinity)
                 Divider().background(Color.white.opacity(0.03)).frame(height: 60)
-                // Count unique grouped services across devices for meaning
-                let serviceTotal = scanner.devices.values.reduce(0) { partial, device in
-                    let uniqueNames = Set(device.services.map { $0.displayName })
-                    return partial + uniqueNames.count
-                }
-                StatView(number: serviceTotal, title: "Services", accentGreen: accentGreen).frame(maxWidth: .infinity)
+                StatView(number: devicesViewModel.serviceCount, title: "Services", accentGreen: accentGreen).frame(maxWidth: .infinity)
             }
             .padding(.vertical, 18)
             .padding(.horizontal, 18)
@@ -169,11 +149,11 @@ struct ContentView: View {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundColor(.gray)
 #if canImport(UIKit)
-                    TextField("Search devices, IPs, MAC, services...", text: $searchText)
+                    TextField("Search devices, IPs, MAC, services...", text: $devicesViewModel.searchText)
                         .textInputAutocapitalization(.never)
                         .disableAutocorrection(true)
 #else
-                    TextField("Search devices, IPs, MAC, services...", text: $searchText)
+                    TextField("Search devices, IPs, MAC, services...", text: $devicesViewModel.searchText)
                         .disableAutocorrection(true)
 #endif
                 }
@@ -181,15 +161,85 @@ struct ContentView: View {
                 .background(Color.white.opacity(0.03))
                 .cornerRadius(12)
                 .padding()
+
+                // Filter controls
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        if !devicesViewModel.availableDeviceTypes.isEmpty {
+                            Menu {
+                                ForEach(devicesViewModel.availableDeviceTypes, id: \.self) { type in
+                                    Button(type) {
+                                        devicesViewModel.selectedDeviceType = type
+                                    }
+                                }
+                                if devicesViewModel.selectedDeviceType != nil {
+                                    Button("Clear Filter") {
+                                        devicesViewModel.selectedDeviceType = nil
+                                    }
+                                }
+                            } label: {
+                                HStack {
+                                    Text(devicesViewModel.selectedDeviceType ?? "Device Type")
+                                    Image(systemName: "chevron.down")
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Color.white.opacity(0.05))
+                                .cornerRadius(8)
+                            }
+                        }
+
+                        if !devicesViewModel.availableVendors.isEmpty {
+                            Menu {
+                                ForEach(devicesViewModel.availableVendors, id: \.self) { vendor in
+                                    Button(vendor) {
+                                        devicesViewModel.selectedVendor = vendor
+                                    }
+                                }
+                                if devicesViewModel.selectedVendor != nil {
+                                    Button("Clear Filter") {
+                                        devicesViewModel.selectedVendor = nil
+                                    }
+                                }
+                            } label: {
+                                HStack {
+                                    Text(devicesViewModel.selectedVendor ?? "Vendor")
+                                    Image(systemName: "chevron.down")
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(Color.white.opacity(0.05))
+                                .cornerRadius(8)
+                            }
+                        }
+
+                        if devicesViewModel.selectedDeviceType != nil || devicesViewModel.selectedVendor != nil {
+                            Button("Clear All") {
+                                devicesViewModel.clearFilters()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.red.opacity(0.2))
+                            .foregroundColor(.red)
+                            .cornerRadius(8)
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+
                 List {
-                    ForEach(filteredKeys, id: \.self) { key in
-                        if let device = scanner.devices[key] {
+                    ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
+                        if let device = devicesViewModel.devices[key] {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(device.hostname).font(.headline)
                                     if let ip = device.ips.sorted().first { Text(ip).font(.caption).foregroundColor(.gray) }
+                                    if let type = device.deviceType { Text(type).font(.caption2).foregroundColor(.secondary) }
                                 }
                                 Spacer()
+                                if let vendor = device.vendor {
+                                    Text(vendor).font(.caption).foregroundColor(.secondary)
+                                }
                             }
                             .contentShape(Rectangle())
                             .onTapGesture {
@@ -200,7 +250,7 @@ struct ContentView: View {
                     }
                 }
             }
-            .navigationTitle("Search")
+            .navigationTitle("Search & Filter")
             .toolbar {
 #if os(iOS)
                 ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { isSearchPresented = false } }
@@ -218,6 +268,15 @@ fileprivate struct DeviceCardView: View {
     let device: BonjourScanner.Device
     let accentGreen: Color
     let cardBackground: Color
+    @StateObject private var viewModel: DeviceDetailViewModel
+
+    init(scanner: BonjourScanner, device: BonjourScanner.Device, accentGreen: Color, cardBackground: Color) {
+        self.scanner = scanner
+        self.device = device
+        self.accentGreen = accentGreen
+        self.cardBackground = cardBackground
+        self._viewModel = StateObject(wrappedValue: DeviceDetailViewModel(device: device))
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
@@ -226,7 +285,7 @@ fileprivate struct DeviceCardView: View {
                     .fill(LinearGradient(colors: [Color(red: 6/255, green: 42/255, blue: 40/255), Color(red: 10/255, green: 28/255, blue: 32/255)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 70, height: 70)
                     .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 6)
-                Image(systemName: iconName)
+                Image(systemName: viewModel.iconName)
                     .foregroundColor(accentGreen)
                     .font(.system(size: 30, weight: .semibold))
             }
@@ -289,31 +348,7 @@ fileprivate struct DeviceCardView: View {
         return h
     }
 
-    private var iconName: String {
-        let name = device.hostname.lowercased()
-        let type = device.deviceType?.lowercased() ?? ""
-        let svcTypes = device.services.map { $0.type }.joined(separator: " ").lowercased()
-        switch true {
-        case type.contains("homepod"): return "homepod"
-        case type.contains("iphone"): return "iphone"
-        case type.contains("ipad"): return "ipad"
-        case type.contains("macbook"): return "laptopcomputer"
-        case type.contains("imac"): return "desktopcomputer"
-        case type.contains("mac mini"): return "macmini"
-        case type.contains("apple tv"): return "appletv"
-        case type.contains("printer"): return "printer"
-        case type.contains("scanner"): return "scanner"
-        case type.contains("playstation") || name.contains("ps5"): return "gamecontroller"
-        case type.contains("xbox"): return "gamecontroller"
-        case type.contains("nintendo"): return "gamecontroller"
-        case type.contains("chromecast"): return "tv"
-        case type.contains("router") || name.contains("router"): return "router"
-        case svcTypes.contains("_smb._tcp"): return "externaldrive"
-        case svcTypes.contains("_ssh._tcp"): return "terminal"
-        case svcTypes.contains("_http._tcp"): return "globe"
-        default: return "wifi"
-        }
-    }
+
 
     private func chipColor(for label: String) -> Color {
         let l = label.lowercased()
@@ -342,18 +377,35 @@ fileprivate struct DeviceDetailView: View {
     let scanner: BonjourScanner
     let deviceKey: String
     let device: BonjourScanner.Device
+    @StateObject private var viewModel: DeviceDetailViewModel
+
+    init(scanner: BonjourScanner, deviceKey: String, device: BonjourScanner.Device) {
+        self.scanner = scanner
+        self.deviceKey = deviceKey
+        self.device = device
+        self._viewModel = StateObject(wrappedValue: DeviceDetailViewModel(device: device))
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView { VStack(alignment: .leading, spacing: 18) { header; servicesSection; ipsSection } .padding() }
-                .navigationTitle("Device")
-                .toolbar {
-#if os(iOS)
-                    ToolbarItem(placement: .navigationBarTrailing) { Button("Close") { dismissSheet() } }
-#else
-                    ToolbarItem(placement: .automatic) { Button("Close") { dismissSheet() } }
-#endif
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    classificationSection
+                    servicesSection
+                    ipsSection
+                    serviceStatsSection
                 }
+                .padding()
+            }
+            .navigationTitle("Device Details")
+            .toolbar {
+#if os(iOS)
+                ToolbarItem(placement: .navigationBarTrailing) { Button("Close") { dismissSheet() } }
+#else
+                ToolbarItem(placement: .automatic) { Button("Close") { dismissSheet() } }
+#endif
+            }
         }
     }
 
@@ -361,36 +413,83 @@ fileprivate struct DeviceDetailView: View {
         HStack(spacing: 14) {
             RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.15))
                 .frame(width: 72, height: 72)
-                .overlay(Image(systemName: iconName).foregroundColor(.green))
+                .overlay(Image(systemName: viewModel.iconName).foregroundColor(.green))
             VStack(alignment: .leading, spacing: 6) {
-                Text(cleanHostname).font(.title2).bold()
-                if let type = device.deviceType { Text(type).font(.subheadline).foregroundColor(.primary.opacity(0.85)) }
-                if let ip = device.ips.sorted().first { Text(ip).foregroundColor(.green).font(.callout) }
+                Text(viewModel.cleanHostname).font(.title2).bold()
+                if let type = device.deviceType {
+                    Text(type).font(.subheadline).foregroundColor(.primary.opacity(0.85))
+                }
+                if let ip = viewModel.primaryIPAddress {
+                    Text(ip).foregroundColor(.green).font(.callout)
+                }
                 HStack(spacing: 6) {
                     Text(device.mac ?? "Unknown MAC")
                     if let vendor = device.vendor { Text("•"); Text(vendor) }
                 }.font(.caption).foregroundColor(.secondary)
             }
             Spacer()
+            // Online status indicator
+            Circle()
+                .fill(viewModel.isOnline ? Color.green : Color.gray)
+                .frame(width: 12, height: 12)
+        }
+    }
+
+    private var classificationSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Classification").font(.headline)
+            HStack {
+                Text("Type:").font(.subheadline)
+                Text(viewModel.classificationInfo.deviceType ?? "Unknown")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                Spacer()
+                Text(viewModel.classificationInfo.confidence.description)
+                    .font(.caption)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.blue.opacity(0.2))
+                    .cornerRadius(8)
+            }
+            if let reasoning = viewModel.classificationInfo.reasoning {
+                Text("Reason: \(reasoning)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
     }
 
     private var servicesSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Services").font(.headline)
-            if device.services.isEmpty { Text("None discovered").font(.caption).foregroundColor(.secondary) }
-            else {
-                let grouped = Dictionary(grouping: device.services) { $0.displayName }
-                ForEach(grouped.keys.sorted(), id: \.self) { key in
-                    if let list = grouped[key] {
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack { Text(key).font(.subheadline).bold(); if list.count > 1 { Text("×\(list.count)").font(.caption).foregroundColor(.secondary) }; Spacer() }
-                            ForEach(list.sorted { $0.port < $1.port }, id: \.self) { svc in
-                                Text("• \(svc.name) :\(svc.port) (type: \(svc.type))")
-                                    .font(.caption2).foregroundColor(.secondary)
-                                    .textSelection(.enabled)
+
+            if device.services.isEmpty {
+                Text("None discovered").font(.caption).foregroundColor(.secondary)
+            } else {
+                // Services by category
+                ForEach(ServiceCategory.allCases, id: \.self) { category in
+                    if let services = viewModel.servicesByCategory[category], !services.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(category.rawValue)
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+
+                            ForEach(services, id: \.self) { service in
+                                HStack {
+                                    Text("•")
+                                    Text(service.displayName)
+                                        .font(.caption)
+                                    Text(":\(service.port)")
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                    Spacer()
+                                    Text(service.type)
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary.opacity(0.7))
+                                }
                             }
-                        }.padding(.bottom, 4)
+                        }
+                        .padding(.vertical, 4)
                     }
                 }
             }
@@ -400,8 +499,32 @@ fileprivate struct DeviceDetailView: View {
     private var ipsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("IP Addresses").font(.headline)
-            ForEach(device.ips.sorted(), id: \.self) { ip in
+            ForEach(viewModel.allIPAddresses, id: \.self) { ip in
                 Text(ip).font(.caption).foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private var serviceStatsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Service Statistics").font(.headline)
+            HStack {
+                VStack(alignment: .leading) {
+                    Text("Total Services").font(.caption)
+                    Text("\(viewModel.serviceStats.totalCount)").font(.title3).bold()
+                }
+                Spacer()
+                VStack(alignment: .leading) {
+                    Text("Unique Types").font(.caption)
+                    Text("\(viewModel.serviceStats.uniqueTypes)").font(.title3).bold()
+                }
+                Spacer()
+                if let portRange = viewModel.serviceStats.portRange {
+                    VStack(alignment: .leading) {
+                        Text("Port Range").font(.caption)
+                        Text("\(portRange.min)-\(portRange.max)").font(.title3).bold()
+                    }
+                }
             }
         }
     }
