@@ -7,9 +7,11 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private var serviceBrowsers: [String: NetServiceBrowser] = [:]
     private var discoveredServices: [String: [NetService]] = [:]
     @Published var devices: [String: Device] = [:]
+    @Published var debugLog: [String] = []
     private var pingedHosts: Set<String> = []
     private var ouiDict: [String: String] = [:]
     private var updateTimer: Timer?
+    private var fallbackStarted = false
     private let dateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm:ss.SSS"
@@ -19,10 +21,34 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     struct Device {
         var hostname: String
         var ips: Set<String>
-        var services: Set<String>
+        var services: Set<ServiceInfo>
         var mac: String?
         var vendor: String?
         var deviceType: String?
+    }
+    
+    struct ServiceInfo: Hashable {
+        let name: String
+        let port: Int
+        let type: String
+        
+        // Use a computed property that delegates to the parent scanner's instance method
+        func displayName(in scanner: BonjourScanner) -> String {
+            return scanner.getServiceDisplayName(port: port, type: type, name: name)
+        }
+        
+        // Default display name for use when scanner reference isn't available
+        var displayName: String {
+            // Default formatting when scanner isn't available
+            if let lastDot = type.lastIndex(of: ".") {
+                let serviceName = String(type[..<lastDot])
+                if serviceName.hasPrefix("_") && (serviceName.hasSuffix("._tcp") || serviceName.hasSuffix("._udp")) {
+                    return String(serviceName.dropFirst())
+                }
+                return serviceName
+            }
+            return ":\(port)"
+        }
     }
 
     override init() {
@@ -32,8 +58,16 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     }
 
     func startBrowsing() {
-        print("Browsing for Bonjour devices and their services...")
+        log("Starting wildcard browse _services._dns-sd._udp")
         wildcardBrowser.searchForServices(ofType: "_services._dns-sd._udp", inDomain: "local.")
+        // START IMMEDIATELY: also browse a curated set of common service types so devices appear quickly
+        // Previously we waited 6 seconds before calling startFallbackBrowsers(), causing an initial blank UI.
+        if !fallbackStarted { startFallbackBrowsers() }
+        // Retain a much shorter safety timer only to catch rare networks where nothing resolves quickly.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self = self else { return }
+            if self.devices.isEmpty { self.startFallbackBrowsers() }
+        }
     }
 
     private func loadOUIDatabase() {
@@ -56,28 +90,46 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         }
     }
     
+    private func startFallbackBrowsers() {
+        guard !fallbackStarted else { return }
+        fallbackStarted = true
+        let types = ["_http._tcp.", "_https._tcp.", "_ssh._tcp.", "_smb._tcp.", "_afpovertcp._tcp.", "_airplay._tcp.", "_raop._tcp.", "_hap._tcp.", "_homekit._tcp.", "_miio._udp.", "_ipp._tcp.", "_printer._tcp.", "_googlecast._tcp.", "_spotify-connect._tcp."]
+        log("Fallback browse starting for: \(types.joined(separator: ", "))")
+        for t in types {
+            if serviceBrowsers[t] != nil { continue }
+            let b = NetServiceBrowser(); b.delegate = self; b.searchForServices(ofType: t, inDomain: "local.")
+            serviceBrowsers[t] = b
+        }
+    }
+
+    private func log(_ message: String) {
+        let stamp = Date().timeIntervalSince1970
+        let line = String(format: "[%0.3f] %@", stamp, message)
+        print(line)
+        debugLog.append(line)
+        if debugLog.count > 400 { debugLog.removeFirst(debugLog.count - 400) }
+    }
+
     // MARK: - NetServiceBrowserDelegate
 
     func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
         if browser == wildcardBrowser {
-            // Wildcard browser found a service type
-            let trimmedType = service.type.replacingOccurrences(of: ".local.", with: "")
-
-            // Create a new browser for this specific service type to find instances
-            let fullServiceType = "\(service.name).\(trimmedType)"
+            // FIX: Apple's wildcard returns service.name as the full service type (e.g. "_ssh._tcp.")
+            // We should browse directly on that value, not append the wildcard's type again.
+            let serviceType = service.name.hasSuffix(".") ? service.name : service.name + "."
+            if serviceBrowsers[serviceType] != nil { return } // already browsing
+            log("Discovered service type via wildcard: \(serviceType) -> starting browser")
             let newBrowser = NetServiceBrowser()
             newBrowser.delegate = self
-            newBrowser.searchForServices(ofType: fullServiceType, inDomain: "local.")
-            serviceBrowsers[fullServiceType] = newBrowser
+            newBrowser.searchForServices(ofType: serviceType, inDomain: "local.")
+            serviceBrowsers[serviceType] = newBrowser
         } else {
-            // Specific service browser found a service instance
             service.delegate = self
-            service.resolve(withTimeout: 15.0)
-            let trimmedType = service.type.replacingOccurrences(of: ".local.", with: "")
-            let serviceType = "\(service.name).\(trimmedType)"
-            if discoveredServices[serviceType] == nil {
-                discoveredServices[serviceType] = []
-            }
+            // Reduced timeout so first devices surface faster; 5s is usually ample on LAN
+            service.resolve(withTimeout: 5.0)
+            let serviceType = service.type // already a full type like _ssh._tcp.
+            log("Found instance: name=\(service.name) type=\(serviceType) resolving...")
+            if discoveredServices[serviceType] == nil { discoveredServices[serviceType] = [] }
             discoveredServices[serviceType]?.append(service)
         }
     }
@@ -105,7 +157,6 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
     func netServiceDidResolveAddress(_ service: NetService) {
         let trimmedType = service.type.replacingOccurrences(of: ".local.", with: "")
-        let serviceType = "\(service.name).\(trimmedType)"
 
         // Get hostname
         let hostName = service.hostName ?? "Unknown"
@@ -143,14 +194,17 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         // Use hostname as key, or first IP if hostname not available
         let key = hostName != "Unknown" ? hostName : (ipAddresses.first ?? "Unknown")
 
+        // Create ServiceInfo with port and type information
+        let serviceInfo = ServiceInfo(name: service.name, port: service.port, type: trimmedType)
+
         // Update devices dict
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             if self.devices[key] == nil {
-                self.devices[key] = Device(hostname: hostName, ips: Set(ipAddresses), services: [], mac: nil, vendor: nil, deviceType: self.inferDeviceType(from: hostName, services: []))
+                self.devices[key] = Device(hostname: hostName, ips: Set(ipAddresses), services: [], mac: nil, vendor: nil, deviceType: nil)
             }
             self.devices[key]!.ips.formUnion(ipAddresses)
-            self.devices[key]!.services.insert(serviceType)
+            self.devices[key]!.services.insert(serviceInfo)
             self.devices[key]!.deviceType = self.inferDeviceType(from: hostName, services: self.devices[key]!.services)
             self.objectWillChange.send()
         }
@@ -161,6 +215,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         DispatchQueue.global().async { [weak self] in
             self?.pingAndGetMAC(for: firstIP, hostname: key)
         }
+        log("Resolved service: name=\(service.name) type=\(service.type) host=\(hostName) port=\(service.port) ips=\(ipAddresses.joined(separator: ","))")
     }
 
     func netService(_ service: NetService, didNotResolve errorDict: [String: NSNumber]) {
@@ -178,6 +233,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                 guard let self = self, var device = self.devices[hostname] else { return }
                 device.mac = mac
                 device.vendor = self.getVendor(from: mac)
+                device.deviceType = self.inferDeviceType(from: device.hostname, services: device.services)
                 self.devices[hostname] = device
                 self.objectWillChange.send()
             }
@@ -197,6 +253,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                     guard let self = self, var device = self.devices[hostname] else { return }
                     device.mac = mac
                     device.vendor = self.getVendor(from: mac)
+                    device.deviceType = self.inferDeviceType(from: device.hostname, services: device.services)
                     self.devices[hostname] = device
                     self.objectWillChange.send()
                 }
@@ -209,6 +266,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                             guard let self = self, var device = self.devices[hostname] else { return }
                             device.mac = mac
                             device.vendor = self.getVendor(from: mac)
+                            device.deviceType = self.inferDeviceType(from: device.hostname, services: device.services)
                             self.devices[hostname] = device
                             self.objectWillChange.send()
                         }
@@ -220,6 +278,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         DispatchQueue.main.async { [weak self] in
             guard let self = self, var device = self.devices[hostname] else { return }
             device.mac = "Not available on iOS"
+            device.deviceType = self.inferDeviceType(from: device.hostname, services: device.services)
             self.devices[hostname] = device
             self.objectWillChange.send()
         }
@@ -285,24 +344,133 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         return ouiDict[oui]
     }
 
-    private func inferDeviceType(from hostname: String, services: Set<String>) -> String? {
+    // UPDATED: vendor-aware and richer heuristics
+    private func inferDeviceType(from hostname: String, services: Set<ServiceInfo>) -> String? {
         let lowerHostname = hostname.lowercased()
-        let serviceList = services.joined(separator: " ").lowercased()
+        let vendorLower = devices[hostname]?.vendor?.lowercased() ?? ""
+        let serviceTypes = Set(services.map { $0.type.lowercased() })
+        let instanceNames = services.map { $0.name.lowercased() }
+        func hasType(_ fragment: String) -> Bool { serviceTypes.contains { $0.contains(fragment) } }
+        func anyInstance(_ fragment: String) -> Bool { instanceNames.contains { $0.contains(fragment) } }
 
+        // Strong hostname identifiers
         switch true {
+        case lowerHostname.contains("macbook air") || (lowerHostname.contains("macbook") && lowerHostname.contains("air")): return "MacBook Air"
+        case lowerHostname.contains("macbook pro"): return "MacBook Pro"
+        case lowerHostname.contains("macbook"): return "MacBook"
+        case lowerHostname.contains("mac-mini") || lowerHostname.contains("mac mini"): return "Mac Mini"
+        case lowerHostname.contains("imac"): return "iMac"
         case lowerHostname.contains("iphone"): return "iPhone"
         case lowerHostname.contains("ipad"): return "iPad"
-        case lowerHostname.contains("macbook"): return "MacBook"
-        case lowerHostname.contains("mac mini"): return "Mac Mini"
-        case lowerHostname.contains("imac"): return "iMac"
-        case lowerHostname.contains("apple tv"): return "Apple TV"
-        case lowerHostname.contains("xiaomi") || serviceList.contains("xiaomi"): return "Xiaomi Device"
-        case lowerHostname.contains("zhimi"): return "Zhimi Air Purifier"
-        case serviceList.contains("_airplay._tcp"): return "Apple Device (AirPlay)"
-        case serviceList.contains("_smb._tcp"): return "SMB Server"
-        case serviceList.contains("_ssh._tcp"): return "SSH Server"
-        case serviceList.contains("_http._tcp"): return "Web Server"
-        default: return nil
+        case lowerHostname.contains("apple-tv") || lowerHostname.contains("appletv"): return "Apple TV"
+        case lowerHostname.contains("homepod"): return "HomePod"
+        case lowerHostname.contains("applewatch") || lowerHostname.contains("apple-watch") || lowerHostname.contains("watch"): return "Apple Watch"
+        case lowerHostname.contains("raspberrypi") || lowerHostname.contains("raspberry-pi"): return "Raspberry Pi"
+        case lowerHostname.contains("esp32") || lowerHostname.contains("esp8266"): return "ESP Device"
+        case lowerHostname.contains("zhimi-airpurifier"): return "Zhimi Air Purifier"
+        default: break
+        }
+
+        // HomePod via services
+        if anyInstance("homepodsensor") || (hasType("_raop._tcp") && hasType("_airplay._tcp") && !lowerHostname.contains("mac")) {
+            return "HomePod"
+        }
+
+        // Vendor-based Apple refinement
+        if vendorLower.contains("apple") {
+            if hasType("_companion-link._tcp") {
+                if lowerHostname.contains("ipad") { return "iPad" }
+                if lowerHostname.contains("iphone") { return "iPhone" }
+            }
+            if hasType("_raop._tcp") && hasType("_airplay._tcp") { return "HomePod" }
+            if hasType("_airplay._tcp") && !hasType("_raop._tcp") { return "Apple TV" }
+            if hasType("_sleep-proxy._udp") && (hasType("_smb._tcp") || hasType("_ssh._tcp") || hasType("_afp._tcp")) { return "Mac" }
+        }
+
+        // AirPlay only (exclude Macs already handled)
+        if hasType("_airplay._tcp") && !hasType("_raop._tcp") && !lowerHostname.contains("mac") {
+            return "Apple TV"
+        }
+
+        // Xiaomi / Mi IO
+        if hasType("_miio._udp") {
+            if lowerHostname.contains("airpurifier") || anyInstance("airpurifier") { return "Zhimi Air Purifier" }
+            return "Xiaomi Mi Device"
+        }
+
+        // Home / smart home
+        if hasType("_hap._tcp") || hasType("_homekit._tcp") { return "HomeKit Accessory" }
+        if hasType("_matter._tcp") { return "Matter Device" }
+
+        // Media / streaming
+        if hasType("_googlecast._tcp") { return "Chromecast" }
+        if hasType("_spotify-connect._tcp") { return "Spotify Connect Device" }
+        if hasType("_sonos._tcp") { return "Sonos Speaker" }
+
+        // Gaming (hostname heuristics only)
+        if lowerHostname.contains("playstation") || lowerHostname.contains("ps5") { return "PlayStation" }
+        if lowerHostname.contains("xbox") { return "Xbox" }
+        if lowerHostname.contains("nintendo") { return "Nintendo Switch" }
+
+        // Printers / scanners
+        if (hasType("_ipp._tcp") || hasType("_ipps._tcp")) && hasType("_printer._tcp") { return "Network Printer" }
+        if hasType("_ipp._tcp") || hasType("_ipps._tcp") { return "Network Printer" }
+        if hasType("_printer._tcp") { return "Printer" }
+        if hasType("_scanner._tcp") { return "Network Scanner" }
+
+        // File / network infra
+        if hasType("_smb._tcp") || hasType("_afp._tcp") { return "File Server" }
+        if hasType("_ftp._tcp") { return "FTP Server" }
+        if hasType("_ssh._tcp") { return "SSH Server" }
+        if hasType("_telnet._tcp") { return "Telnet Server" }
+        if hasType("_http._tcp") { return "Web Server" }
+
+        // Raspberry Pi vendor heuristic
+        if vendorLower.contains("raspberry") { return "Raspberry Pi" }
+
+        // Apple fallback with ASQUIC signature
+        if hasType("_asquic._udp") {
+            if hasType("_raop._tcp") && hasType("_airplay._tcp") { return "HomePod" }
+            if hasType("_airplay._tcp") { return "Apple TV" }
+            if hasType("_companion-link._tcp") { return lowerHostname.contains("ipad") ? "iPad" : "iPhone" }
+        }
+
+        return nil
+    }
+
+    // Map ports / Bonjour types / instance names to human friendly labels
+    func getServiceDisplayName(port: Int, type: String, name: String) -> String {
+        let wellKnownPorts: [Int: String] = [
+            20: "FTP Data", 21: "FTP", 22: "SSH", 23: "Telnet", 25: "SMTP",
+            53: "DNS", 67: "DHCP Server", 68: "DHCP Client", 80: "HTTP",
+            110: "POP3", 143: "IMAP", 443: "HTTPS", 993: "IMAPS", 995: "POP3S",
+            631: "IPP", 5000: "UPnP", 5353: "mDNS", 8080: "HTTP Alt", 8443: "HTTPS Alt"
+        ]
+        if let named = wellKnownPorts[port] { return named }
+        let lowerType = type.lowercased()
+        switch true {
+        case lowerType.contains("_ssh._tcp"): return "SSH"
+        case lowerType.contains("_https._tcp"): return "HTTPS"
+        case lowerType.contains("_http._tcp"): return port == 443 ? "HTTPS" : "HTTP"
+        case lowerType.contains("_ftp._tcp"): return "FTP"
+        case lowerType.contains("_smb._tcp"): return "SMB"
+        case lowerType.contains("_afp._tcp"): return "AFP"
+        case lowerType.contains("_printer._tcp"): return "Printer"
+        case lowerType.contains("_ipp._tcp"): return "IPP"
+        case lowerType.contains("_scanner._tcp"): return "Scanner"
+        case lowerType.contains("_airplay._tcp"): return "AirPlay"
+        case lowerType.contains("_raop._tcp"): return "AirPlay Audio"
+        case lowerType.contains("_homekit._tcp") || lowerType.contains("_hap._tcp"): return "HomeKit"
+        case lowerType.contains("_miio._udp"): return "Mi IO"
+        case lowerType.contains("_googlecast._tcp"): return "Chromecast"
+        case lowerType.contains("_spotify-connect._tcp"): return "Spotify"
+        case lowerType.contains("_companion-link._tcp"): return "Companion Link"
+        case lowerType.contains("_asquic._udp"): return "ASQUIC"
+        case lowerType.contains("_telnet._tcp"): return "Telnet"
+        case lowerType.contains("_dns._udp"): return "DNS"
+        case lowerType.contains("_dhcp._udp"): return "DHCP"
+        case name.lowercased().contains("homepodsensor"): return "HomePod Sensor"
+        default: return ":\(port)"
         }
     }
 
