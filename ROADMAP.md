@@ -70,11 +70,10 @@ Before committing any code changes, the application MUST build successfully with
 ## 5. Step 4: Architecture Preparation
 | Step | Goal | Status |
 |------|------|--------|
-| 4.1 | Extract DeviceRepository (actor-based) | Pending |
-| 4.1 | Extract DeviceRepository (actor-based) | Pending |
-| 4.2 | Add LoggingService with ring buffer | Pending |
-| 4.3 | Implement SnapshotStore for persistence | Pending |
-| 4.4 | Create view models for UI separation | Pending |
+| 4.1 | Extract DeviceRepository (actor-based) | DONE |
+| 4.2 | Add LoggingService with ring buffer | DONE |
+| 4.3 | Implement SnapshotStore for persistence | DONE |
+| 4.4 | Create view models for UI separation | DONE |
 
 ## 7. Post-Sprint Phases
 ### Phase A: Core Decomposition
@@ -219,7 +218,7 @@ Added network metadata display, manual scan controls (pause/resume/refresh), str
 - AGENTS.md: Created with build/test commands and style guidelines
 - ROADMAP2.md: Merged into ROADMAP.md and removed
 - Step 3: Completed - centralized classifier, enforced ServiceNameFormatter, added comprehensive unit tests
-- Next (pending approval): Step 4 architecture preparation
+- Step 4: Completed - extracted DeviceRepository (actor-based), added LoggingService with ring buffer, implemented SnapshotStore for persistence, created view models for UI separation
 
 ---
 Append future milestone notes below with date + summary.
