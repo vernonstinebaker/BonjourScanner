@@ -353,12 +353,26 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         func hasType(_ fragment: String) -> Bool { serviceTypes.contains { $0.contains(fragment) } }
         func anyInstance(_ fragment: String) -> Bool { instanceNames.contains { $0.contains(fragment) } }
 
-        // Strong hostname identifiers
+        // Quick helpers for composite logic
+        let hasAirPlay = hasType("_airplay._tcp")
+        let hasRAOP = hasType("_raop._tcp")
+        let hasHAP = hasType("_hap._tcp") || hasType("_homekit._tcp")
+        let hasSSH = hasType("_ssh._tcp")
+        let hasSMB = hasType("_smb._tcp")
+        let hasAFP = hasType("_afp._tcp") || hasType("_afpovertcp._tcp")
+        let hasVNC = hasType("_rfb._tcp")
+        let hasFileOrRemote = hasSSH || hasSMB || hasAFP || hasVNC
+        let hasSleepProxy = hasType("_sleep-proxy._udp")
+        let hasMediaRemoteTV = hasType("_mediaremotetv._tcp") || hasType("_appletv") || hasType("_appletv-v2._tcp") || hasType("_touch-able._tcp")
+        let hasCompanion = hasType("_companion-link._tcp")
+        let homePodNameHint = anyInstance("homepod") || anyInstance("homepodsensor")
+
+        // Strong hostname identifiers (specific Macs, iOS etc.)
         switch true {
         case lowerHostname.contains("macbook air") || (lowerHostname.contains("macbook") && lowerHostname.contains("air")): return "MacBook Air"
         case lowerHostname.contains("macbook pro"): return "MacBook Pro"
         case lowerHostname.contains("macbook"): return "MacBook"
-        case lowerHostname.contains("mac-mini") || lowerHostname.contains("mac mini"): return "Mac Mini"
+        case lowerHostname.contains("mac-mini") || lowerHostname.contains("mac mini") || lowerHostname.contains("mini"): return "Mac Mini"
         case lowerHostname.contains("imac"): return "iMac"
         case lowerHostname.contains("iphone"): return "iPhone"
         case lowerHostname.contains("ipad"): return "iPad"
@@ -371,26 +385,23 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         default: break
         }
 
-        // HomePod via services
-        if anyInstance("homepodsensor") || (hasType("_raop._tcp") && hasType("_airplay._tcp") && !lowerHostname.contains("mac")) {
-            return "HomePod"
+        // Determine Apple Mac via service signature (even if hostname lacks 'mac')
+        let isAppleVendor = vendorLower.contains("apple")
+        let macServiceSignature = (hasFileOrRemote || (hasSleepProxy && hasCompanion)) && isAppleVendor
+        if macServiceSignature {
+            if lowerHostname.contains("mini") { return "Mac Mini" }
+            if lowerHostname.contains("imac") { return "iMac" }
+            return "Mac"
         }
 
-        // Vendor-based Apple refinement
-        if vendorLower.contains("apple") {
-            if hasType("_companion-link._tcp") {
-                if lowerHostname.contains("ipad") { return "iPad" }
-                if lowerHostname.contains("iphone") { return "iPhone" }
-            }
-            if hasType("_raop._tcp") && hasType("_airplay._tcp") { return "HomePod" }
-            if hasType("_airplay._tcp") && !hasType("_raop._tcp") { return "Apple TV" }
-            if hasType("_sleep-proxy._udp") && (hasType("_smb._tcp") || hasType("_ssh._tcp") || hasType("_afp._tcp")) { return "Mac" }
-        }
+        // Apple TV heuristics: media remote tv services OR AirPlay w/o file/remote & w/o HomeKit (most Apple TVs lack HAP) OR explicit tv services
+        let appleTVCandidate = hasMediaRemoteTV || (hasAirPlay && !hasRAOP && !hasFileOrRemote) || (hasAirPlay && hasRAOP && hasMediaRemoteTV)
 
-        // AirPlay only (exclude Macs already handled)
-        if hasType("_airplay._tcp") && !hasType("_raop._tcp") && !lowerHostname.contains("mac") {
-            return "Apple TV"
-        }
+        // HomePod heuristics: AirPlay + RAOP + (HomeKit OR name hint) and NOT file/remote services and NOT Apple TV specific services
+        let homePodCandidate = hasAirPlay && hasRAOP && (hasHAP || homePodNameHint) && !hasFileOrRemote && !hasMediaRemoteTV
+
+        if homePodCandidate { return "HomePod" }
+        if appleTVCandidate { return "Apple TV" }
 
         // Xiaomi / Mi IO
         if hasType("_miio._udp") {
@@ -399,15 +410,15 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         }
 
         // Home / smart home
-        if hasType("_hap._tcp") || hasType("_homekit._tcp") { return "HomeKit Accessory" }
+        if hasHAP { return "HomeKit Accessory" }
         if hasType("_matter._tcp") { return "Matter Device" }
 
         // Media / streaming
         if hasType("_googlecast._tcp") { return "Chromecast" }
-        if hasType("_spotify-connect._tcp") { return "Sonos Speaker" }
+        if hasType("_spotify-connect._tcp") { return "Spotify Connect Device" }
         if hasType("_sonos._tcp") { return "Sonos Speaker" }
 
-        // Gaming (hostname heuristics only)
+        // Gaming
         if lowerHostname.contains("playstation") || lowerHostname.contains("ps5") { return "PlayStation" }
         if lowerHostname.contains("xbox") { return "Xbox" }
         if lowerHostname.contains("nintendo") { return "Nintendo Switch" }
@@ -419,9 +430,9 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         if hasType("_scanner._tcp") { return "Network Scanner" }
 
         // File / network infra
-        if hasType("_smb._tcp") || hasType("_afp._tcp") { return "File Server" }
+        if hasSMB || hasAFP { return "File Server" }
         if hasType("_ftp._tcp") { return "FTP Server" }
-        if hasType("_ssh._tcp") { return "SSH Server" }
+        if hasSSH { return "SSH Server" }
         if hasType("_telnet._tcp") { return "Telnet Server" }
         if hasType("_http._tcp") { return "Web Server" }
 
@@ -430,11 +441,10 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
         // Apple fallback with ASQUIC signature
         if hasType("_asquic._udp") {
-            if hasType("_raop._tcp") && hasType("_airplay._tcp") { return "HomePod" }
-            if hasType("_airplay._tcp") { return "Apple TV" }
-            if hasType("_companion-link._tcp") { return lowerHostname.contains("ipad") ? "iPad" : "iPhone" }
+            if hasRAOP && hasAirPlay && !hasFileOrRemote { return "HomePod" }
+            if hasAirPlay && !hasRAOP { return "Apple TV" }
+            if hasCompanion { return lowerHostname.contains("ipad") ? "iPad" : "iPhone" }
         }
-
         return nil
     }
 
