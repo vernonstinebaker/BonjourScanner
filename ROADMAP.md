@@ -74,6 +74,7 @@ Before committing any code changes, the application MUST build successfully with
 | 4.2 | Add LoggingService with ring buffer | DONE |
 | 4.3 | Implement SnapshotStore for persistence | DONE |
 | 4.4 | Create view models for UI separation | DONE |
+| 4.5 | Fix code formatting and warnings | DONE | Resolved 19 warnings by formatting BonjourScanner.swift (long lines, spacing, complex expressions)
 
 ## 7. Post-Sprint Phases
 ### Phase A: Core Decomposition
@@ -219,6 +220,7 @@ Added network metadata display, manual scan controls (pause/resume/refresh), str
 - ROADMAP2.md: Merged into ROADMAP.md and removed
 - Step 3: Completed - centralized classifier, enforced ServiceNameFormatter, added comprehensive unit tests
 - Step 4: Completed - extracted DeviceRepository (actor-based), added LoggingService with ring buffer, implemented SnapshotStore for persistence, created view models for UI separation
+- Code formatting: Fixed 19 warnings in BonjourScanner.swift by properly formatting long lines, adding consistent spacing, and breaking up complex expressions
 
 ---
 Append future milestone notes below with date + summary.
