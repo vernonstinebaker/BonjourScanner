@@ -14,19 +14,11 @@
 			remoteGlobalIDString = 3DBA7E462E6FFB6200D4F064;
 			remoteInfo = BonjourScanner;
 		};
-		3DBA7E5F2E6FFB6300D4F064 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 3DBA7E3F2E6FFB6200D4F064 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 3DBA7E462E6FFB6200D4F064;
-			remoteInfo = BonjourScanner;
-		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		3DBA7E472E6FFB6200D4F064 /* BonjourScanner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BonjourScanner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3DBA7E542E6FFB6300D4F064 /* BonjourScannerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BonjourScannerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -40,7 +32,6 @@
 			path = BonjourScannerTests;
 			sourceTree = "<group>";
 		};
-
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -52,13 +43,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		3DBA7E512E6FFB6300D4F064 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		3DBA7E5B2E6FFB6300D4F064 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -134,7 +118,6 @@
 			productReference = 3DBA7E542E6FFB6300D4F064 /* BonjourScannerTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -153,7 +136,6 @@
 						CreatedOnToolsVersion = 26.0;
 						TestTargetID = 3DBA7E462E6FFB6200D4F064;
 					};
-
 				};
 			};
 			buildConfigurationList = 3DBA7E422E6FFB6200D4F064 /* Build configuration list for PBXProject "BonjourScanner" */;
@@ -191,13 +173,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		3DBA7E5C2E6FFB6300D4F064 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -215,13 +190,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		3DBA7E5A2E6FFB6300D4F064 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -229,11 +197,6 @@
 			isa = PBXTargetDependency;
 			target = 3DBA7E462E6FFB6200D4F064 /* BonjourScanner */;
 			targetProxy = 3DBA7E552E6FFB6300D4F064 /* PBXContainerItemProxy */;
-		};
-		3DBA7E602E6FFB6300D4F064 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 3DBA7E462E6FFB6200D4F064 /* BonjourScanner */;
-			targetProxy = 3DBA7E5F2E6FFB6300D4F064 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -522,7 +485,6 @@
 			};
 			name = Release;
 		};
-
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -553,7 +515,6 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-
 /* End XCConfigurationList section */
 	};
 	rootObject = 3DBA7E3F2E6FFB6200D4F064 /* Project object */;
