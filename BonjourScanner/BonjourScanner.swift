@@ -185,20 +185,12 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         }
 
         #if os(macOS)
-        // Run ping -c 1 ip
-        let pingProcess = Process()
-        pingProcess.executableURL = URL(fileURLWithPath: "/sbin/ping")
-        pingProcess.arguments = ["-c", "1", ip]
-        do {
-            try pingProcess.run()
-            pingProcess.waitUntilExit()
-            guard pingProcess.terminationStatus == 0 else { return }
-        } catch {
-            return
-        }
+        // Instead of calling external 'ping' (which can spam 'Operation not permitted'),
+        // send a tiny UDP packet to provoke ARP resolution silently.
+        triggerARPResolution(ip: ip)
 
-        // Wait a bit for ARP to update
-        DispatchQueue.global().asyncAfter(deadline: .now() + 5.0) { [weak self] in
+        // Re-check ARP after short delay
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2.0) { [weak self] in
             guard let self = self else { return }
             if let mac = self.getMACFromARP(for: ip) {
                 DispatchQueue.main.async { [weak self] in
@@ -208,10 +200,23 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                     self.devices[hostname] = device
                     self.objectWillChange.send()
                 }
+            } else {
+                // One more attempt a little later
+                DispatchQueue.global().asyncAfter(deadline: .now() + 3.0) { [weak self] in
+                    guard let self = self else { return }
+                    if let mac = self.getMACFromARP(for: ip) {
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self = self, var device = self.devices[hostname] else { return }
+                            device.mac = mac
+                            device.vendor = self.getVendor(from: mac)
+                            self.devices[hostname] = device
+                            self.objectWillChange.send()
+                        }
+                    }
+                }
             }
         }
         #else
-        // On iOS/iPadOS, MAC retrieval not available
         DispatchQueue.main.async { [weak self] in
             guard let self = self, var device = self.devices[hostname] else { return }
             device.mac = "Not available on iOS"
@@ -220,6 +225,31 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         }
         #endif
     }
+
+    #if os(macOS)
+    private func triggerARPResolution(ip: String) {
+        // Send a single empty UDP datagram to port 9 (discard) to trigger ARP without needing ICMP privileges.
+        ip.withCString { cStr in
+            var addr = sockaddr_in()
+            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = in_port_t(9).bigEndian // discard port
+            inet_aton(cStr, &addr.sin_addr)
+            let sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+            if sock >= 0 {
+                var one: UInt8 = 0
+                withUnsafePointer(to: &addr) { ptr in
+                    ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { saPtr in
+                        _ = withUnsafePointer(to: &one) { bytePtr in
+                            sendto(sock, bytePtr, 1, 0, saPtr, socklen_t(MemoryLayout<sockaddr_in>.size))
+                        }
+                    }
+                }
+                close(sock)
+            }
+        }
+    }
+    #endif
 
     private func getMACFromARP(for ip: String) -> String? {
         #if os(macOS)
