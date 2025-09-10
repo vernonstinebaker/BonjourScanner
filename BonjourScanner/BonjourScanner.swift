@@ -15,9 +15,9 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private var updateTimer: Timer?
     internal var fallbackStarted = false
 
-    struct Device { var hostname: String; var ips: Set<String>; var services: Set<ServiceInfo>; var mac: String?; var vendor: String?; var deviceType: String?; var modelHint: String?; var deviceTypeConfidence: DeviceTypeConfidence = .unknown; var classificationReason: String? }
-    enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible { case unknown=0, low=1, medium=2, high=3; static func < (l:Self,r:Self)->Bool { l.rawValue<r.rawValue }; var description:String { ["Unknown","Low","Medium","High"][rawValue] } }
-    struct Classification { let type: String?; let confidence: DeviceTypeConfidence; let reason: String }
+    struct Device: Codable { var hostname: String; var ips: Set<String>; var services: Set<ServiceInfo>; var mac: String?; var vendor: String?; var deviceType: String?; var modelHint: String?; var deviceTypeConfidence: DeviceTypeConfidence = .unknown; var classificationReason: String? }
+    enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible, Codable { case unknown=0, low=1, medium=2, high=3; static func < (l:Self,r:Self)->Bool { l.rawValue<r.rawValue }; var description:String { ["Unknown","Low","Medium","High"][rawValue] } }
+    struct Classification: Codable { let type: String?; let confidence: DeviceTypeConfidence; let reason: String }
 
     override init() { super.init(); wildcardBrowser.delegate = self; loadOUIDatabase() }
 

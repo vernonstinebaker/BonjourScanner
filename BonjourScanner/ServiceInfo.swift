@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ServiceInfo: Hashable {
+public struct ServiceInfo: Hashable, Codable {
     public let name: String
     public let port: Int
     public let type: String
