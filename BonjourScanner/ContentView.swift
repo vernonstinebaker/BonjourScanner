@@ -222,34 +222,33 @@ fileprivate struct DeviceCardView: View {
     }
 
     private var servicePills: some View {
-        Group {
-            if !device.services.isEmpty {
-                let grouped = Dictionary(grouping: device.services) { $0.displayName(in: scanner) }
-                let sorted = grouped.keys.sorted()
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                    ForEach(Array(sorted.prefix(8)), id: \.self) { key in
-                        if let list = grouped[key] {
-                            let count = list.count
-                            Text(count > 1 ? "\(key) ×\(count)" : key)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(chipColor(for: key))
-                                .clipShape(Capsule())
-                                .help(list.map { "\($0.name) :\($0.port)" }.joined(separator: "\n"))
-                        }
-                    }
-                    if grouped.count > 8 {
-                        Text("+\(grouped.count - 8)")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundColor(.white.opacity(0.85))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 4)
-                            .background(Color.white.opacity(0.06))
-                            .clipShape(Capsule())
-                    }
-                }.padding(.top, 4)
+        // Pre-compute data outside of ViewBuilder to avoid control-flow build errors
+        let servicesEmpty = device.services.isEmpty
+        let grouped = servicesEmpty ? [String: [BonjourScanner.ServiceInfo]]() : Dictionary(grouping: device.services) { $0.displayName(in: scanner) }
+        var pillLabels: [String] = []
+        if !servicesEmpty {
+            let sortedNames = grouped.keys.sorted()
+            for name in sortedNames { // safe here (not inside builder)
+                if let list = grouped[name] {
+                    pillLabels.append(list.count > 1 ? "\(name) ×\(list.count)" : name)
+                }
+            }
+            let overflow = pillLabels.count > 8 ? pillLabels.count - 8 : 0
+            if overflow > 0 { pillLabels = Array(pillLabels.prefix(8)) + ["+\(overflow)"] }
+        }
+        return Group {
+            if !servicesEmpty {
+                FlowLayout(data: pillLabels, spacing: 4, lineSpacing: 4) { label in
+                    let baseLabel = label.hasPrefix("+") ? label : (label.components(separatedBy: " ×").first ?? label)
+                    Text(label)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(label.hasPrefix("+") ? Color.white.opacity(0.06) : chipColor(for: baseLabel))
+                        .clipShape(Capsule())
+                }
+                .padding(.top, 4)
             }
         }
     }
@@ -417,6 +416,66 @@ fileprivate struct StatView: View {
             Text("\(number)").font(.system(size: 34, weight: .bold)).foregroundColor(accentGreen)
             Text(title).font(.subheadline).foregroundColor(.gray)
         }.padding(.vertical, 6)
+    }
+}
+
+// Left-aligned wrapping layout for pills
+fileprivate struct FlowLayout<Data: RandomAccessCollection, Content: View>: View where Data.Element: Hashable {
+    let data: Data
+    let spacing: CGFloat
+    let lineSpacing: CGFloat
+    let content: (Data.Element) -> Content
+
+    init(data: Data, spacing: CGFloat = 6, lineSpacing: CGFloat = 6, @ViewBuilder content: @escaping (Data.Element) -> Content) {
+        self.data = data
+        self.spacing = spacing
+        self.lineSpacing = lineSpacing
+        self.content = content
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            self.generate(in: geo.size.width)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func generate(in availableWidth: CGFloat) -> some View {
+        var lines: [[Data.Element]] = [[]]
+        var currentLineWidth: CGFloat = 0
+        let horizontalPadding: CGFloat = 16
+        data.forEach { item in
+            let label = String(describing: item)
+            let estimated = estimateWidth(for: label) + horizontalPadding
+            if currentLineWidth + estimated + (lines.last!.isEmpty ? 0 : spacing) > availableWidth {
+                lines.append([item])
+                currentLineWidth = estimated
+            } else {
+                if lines.last!.isEmpty {
+                    lines[lines.count - 1].append(item)
+                    currentLineWidth = estimated
+                } else {
+                    lines[lines.count - 1].append(item)
+                    currentLineWidth += estimated + spacing
+                }
+            }
+        }
+        return VStack(alignment: .leading, spacing: lineSpacing) {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                HStack(spacing: spacing) {
+                    ForEach(line, id: \.self) { item in
+                        content(item)
+                    }
+                }
+            }
+        }
+    }
+
+    // Simple mono-width-ish estimation for 10pt medium system font
+    private func estimateWidth(for text: String) -> CGFloat {
+        // Approx: average 6px per char at 10pt weight medium + baseline fudge
+        let count = text.count
+        return CGFloat(count) * 6.0
     }
 }
 
