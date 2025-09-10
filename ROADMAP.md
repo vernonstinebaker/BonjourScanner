@@ -32,23 +32,47 @@ Self-contained execution plan. After each discrete step: implement → build (no
 - Remove any legacy/duplicate classify paths in BonjourScanner.
 - Preserve confidence escalation semantics.
 - Attach reasoning string to each device (for UI / export).
+- Update BonjourScanner to use DeviceClassifier.classify() exclusively.
 
 ### 3.b ServiceNameFormatter Enforcement
 - Audit for ad-hoc display name logic and replace with formatter.
 - Ensure consistent naming across: standard ports, alternate ports, AirPlay, IPP/Printer, SSH, SMB, HTTP(S).
+- Update all service display logic to use ServiceInfo.displayName.
 
 ### 3.c Baseline Unit Tests
 | Area | Cases |
 |------|-------|
 | ServiceNameFormatter | HTTP 80 vs 8080; HTTPS 443 vs 8443; SSH 22; AirPlay; IPP/Printer; generic fallback. |
 | DeviceClassifier | HomePod (AirPlay+RAOP+HAP); Apple TV (AirPlay + model hint); Printer (IPP + _printer._tcp); Mac (hostname + vendor); Unknown fallback; confidence precedence. |
+| BonjourScanner | Device creation, service resolution, MAC/vendor lookup, classification application. |
 
-### 3.d Completion Gate
+### 3.d Code Quality Gates
+- Run linting and type checking after changes
+- Ensure zero new warnings introduced
+- Verify all tests pass before commit |
+
+### 3.d Implementation Details
+- Update BonjourScanner.applyClassification() to use DeviceClassifier.classify()
+- Remove any duplicate classification logic in BonjourScanner
+- Ensure ServiceInfo.displayName is used throughout UI components
+- Add unit tests for BonjourScanner device creation and classification
+- Test edge cases: devices with no services, unknown services, mixed service types
+
+### 3.e Completion Gate
 - All above tests green.
 - Zero new warnings.
+- Code builds successfully on both macOS and iOS targets.
 - ROADMAP updated / committed.
 
-## 5. Post-Sprint Phases
+## 5. Step 4: Architecture Preparation
+| Step | Goal | Status |
+|------|------|--------|
+| 4.1 | Extract DeviceRepository (actor-based) | Pending |
+| 4.2 | Add LoggingService with ring buffer | Pending |
+| 4.3 | Implement SnapshotStore for persistence | Pending |
+| 4.4 | Create view models for UI separation | Pending |
+
+## 7. Post-Sprint Phases
 ### Phase A: Core Decomposition
 Component | Responsibility | Notes
 ----------|----------------|------
@@ -92,7 +116,7 @@ Exporter | JSON schema backward compatibility.
 - Optional SwiftFormat / lint after structural stabilization.
 - Diagnostics overlay (device/service counts, memory estimate).
 
-## 6. Classification Heuristic Snapshot
+## 8. Classification Heuristic Snapshot
 Priority order (strong → weak):
 1. Service signatures (AirPlay+RAOP+HAP → HomePod; IPP + _printer._tcp → Printer)
 2. Model TXT hints (model / deviceModel)
@@ -106,7 +130,7 @@ Confidence mapping:
 - Low: single weak or partial
 - Unknown: no signals
 
-## 7. Testing Strategy Overview
+## 9. Testing Strategy Overview
 Stage | Scope | Trigger
 ------|-------|-------
 Baseline | Formatter + classifier | Step 3
@@ -114,7 +138,7 @@ Core | Repository + snapshot + exporter | After Phase A/C
 Expansion | Matrix + performance + concurrency | After stable core
 Continuous | Fast subset (future CI) | Every commit
 
-## 8. Risks & Mitigations
+## 10. Risks & Mitigations
 | Risk | Impact | Mitigation |
 |------|--------|------------|
 | Legacy classification remnants | Conflicts / incorrect output | Centralize & delete after parity tests. |
@@ -123,7 +147,7 @@ Continuous | Fast subset (future CI) | Every commit
 | Incomplete OUI coverage | Misclassification bias | Graceful "Unknown Vendor" fallback. |
 | Premature ML scope creep | Delayed core stability | Gate with explicit milestone & ROI. |
 
-## 9. File Ownership (Current)
+## 11. File Ownership (Current)
 File | Role
 -----|-----
 BonjourScanner.swift | Discovery orchestration + aggregation
@@ -133,46 +157,63 @@ DeviceClassifier.swift | Classification heuristics
 NetworkInfoService.swift | SSID + primary IP selection
 ContentView.swift | UI (logic to move to view models)
 ROADMAP.md | Planning / tracking
+AGENTS.md | Build/test commands + code style guidelines
 
-## 10. Workflow Rules
+## 11.5 AGENTS.md Purpose
+AGENTS.md serves as a reference for coding agents (such as opencode) that may work on this repository. It contains:
+- Build and test commands for the Xcode project
+- Code style guidelines and conventions
+- Platform-specific development notes
+- Testing framework information
+- Security and performance considerations
+
+This file ensures consistency across different development sessions and provides quick reference for common operations.
+
+## 12. Workflow Rules
 1. Select smallest actionable task.
 2. Add/adjust tests first if behavior changes.
 3. Implement.
 4. Build (no warnings; justify unavoidable ones).
-5. Run tests → all green.
-6. Update ROADMAP (status, date, next step).
-7. Commit using conventional message: `feat|refactor|test|docs(scope): summary`.
-8. Avoid bundling unrelated work.
+5. Run linting and type checking (if available).
+6. Run tests → all green.
+7. Update ROADMAP (status, date, next step).
+8. Commit using conventional message: `feat|refactor|test|docs(scope): summary`.
+9. Avoid bundling unrelated work.
+10. Create/update AGENTS.md for new agent sessions.
 
-## 11. Open Action Items
+## 13. Open Action Items
 Priority | Action | Status
 ---------|--------|-------
-P0 | Record Step 2 completion (this file) | Done (pending commit)
+P0 | Create AGENTS.md with build/test commands and style guidelines | Done
+P0 | Merge ROADMAP2.md into ROADMAP.md and remove backup | Done
 P1 | Step 3: Centralize classifier (remove legacy) | Pending
 P1 | Step 3: Add baseline tests (formatter + classifier) | Pending
+P1 | Step 3: Enforce ServiceNameFormatter usage | Pending
 P2 | Remove dead classifyDevice branches | Pending
 P2 | Draft DeviceRepository design (actor vs queue) | Pending
 P3 | SnapshotStore schema sketch | Pending
 
-## 12. Glossary
+## 14. Glossary
 Term | Definition
 Service Signature | Sorted set of service types a device exposes
 Signal | Individual heuristic (service combo, hostname match, vendor, model)
 Confidence | unknown / low / medium / high classification strength
 Snapshot | Persisted JSON (devices + services + metadata)
 
-## 13. Deferred / Nice-To-Have
+## 15. Deferred / Nice-To-Have
 - Theme customization
 - CSV / Markdown export
 - Animated diff transitions
 - Accessibility audit (VoiceOver coverage)
 
-## 14. Changelog Seed
+## 16. Changelog Seed
 Added network metadata display, manual scan controls (pause/resume/refresh), structured service naming, foundational classification heuristics.
 
-## 15. Protocol Compliance
+## 17. Protocol Compliance
 - Step 1: Complete & committed
 - Step 2: Complete & recorded here
+- AGENTS.md: Created with build/test commands and style guidelines
+- ROADMAP2.md: Merged into ROADMAP.md (pending cleanup)
 - Next (pending approval): Step 3 integration + tests
 
 ---
