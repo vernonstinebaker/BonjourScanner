@@ -2,6 +2,8 @@ import Foundation
 import Combine
 
 class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, ObservableObject {
+    private let repository = DeviceRepository.Repository()
+    private let logger = LoggingService.Logger(maxSize: 400)
     private let wildcardBrowser = NetServiceBrowser()
     private var serviceBrowsers: [String: NetServiceBrowser] = [:]
     private var discoveredServices: [String: [NetService]] = [:]
@@ -30,7 +32,18 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
     internal func startFallbackBrowsers() { guard !fallbackStarted else { return }; fallbackStarted = true; let types=["_http._tcp.","_https._tcp.","_ssh._tcp.","_smb._tcp.","_afpovertcp._tcp.","_airplay._tcp.","_raop._tcp.","_hap._tcp.","_homekit._tcp.","_miio._udp.","_ipp._tcp.","_printer._tcp.","_googlecast._tcp.","_spotify-connect._tcp."]; log("Fallback browse: \(types.joined(separator:", "))"); for t in types where serviceBrowsers[t]==nil { let b=NetServiceBrowser(); b.delegate=self; b.searchForServices(ofType:t,inDomain:"local."); serviceBrowsers[t]=b } }
 
-    private func log(_ msg:String){ let stamp=String(format:"%0.3f", Date().timeIntervalSince1970); let line="[\(stamp)] \(msg)"; print(line); debugLog.append(line); if debugLog.count>400 { debugLog.removeFirst(debugLog.count-400) } }
+    private func log(_ msg: String) {
+        let stamp = String(format: "%0.3f", Date().timeIntervalSince1970)
+        let line = "[\(stamp)] \(msg)"
+        print(line)
+        Task {
+            await logger.log(line)
+            let logs = await logger.getLogs()
+            DispatchQueue.main.async {
+                self.debugLog = logs
+            }
+        }
+    }
 
     // MARK: - Browser Delegate
     func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) { if browser == wildcardBrowser { let t = service.name.hasSuffix(".") ? service.name : service.name+"."; guard serviceBrowsers[t]==nil else { return }; log("Discovered type: \(t)"); let b=NetServiceBrowser(); b.delegate=self; b.searchForServices(ofType: t, inDomain: "local."); serviceBrowsers[t]=b } else { service.delegate=self; service.resolve(withTimeout:5.0); if discoveredServices[service.type]==nil { discoveredServices[service.type]=[] }; discoveredServices[service.type]?.append(service); log("Found instance: \(service.name) \(service.type)") } }
