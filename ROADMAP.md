@@ -77,13 +77,13 @@ Before committing any code changes, the application MUST build successfully with
 | 4.5 | Fix code formatting and warnings | DONE | Resolved all warnings: 19 formatting issues in BonjourScanner.swift + 4 Swift 6 isolation warnings in SnapshotStore
 
 ## 7. Post-Sprint Phases
-### Phase A: Core Decomposition
-Component | Responsibility | Notes
-----------|----------------|------
-OUILoader | Parse oui.csv → vendor map | Pure cached loader.
-DeviceRepository | Thread-safe device mutations | Actor or serial queue wrapper.
-LoggingService | Ring buffer logs | Size-capped; export later.
-SnapshotStore | Persist last scan snapshot | Codable JSON; lazy load.
+### Phase A: Core Decomposition ✅ COMPLETED
+Component | Responsibility | Status | Notes
+----------|----------------|--------|------
+OUILoader | Parse oui.csv → vendor map | ✅ Done | Thread-safe class with concurrent queue
+DeviceRepository | Thread-safe device mutations | ✅ Done | Actor-based repository integrated into BonjourScanner
+LoggingService | Ring buffer logs | ✅ Done | Already integrated with 400 message capacity
+SnapshotStore | Persist last scan snapshot | ✅ Done | JSON persistence with save/load methods
 
 ### Phase B: View Models
 - DevicesViewModel (search/filter/sort + derived counts)
@@ -222,6 +222,7 @@ Added network metadata display, manual scan controls (pause/resume/refresh), str
 - Step 4: Completed - extracted DeviceRepository (actor-based), added LoggingService with ring buffer, implemented SnapshotStore for persistence, created view models for UI separation
 - Code formatting: Fixed 19 warnings in BonjourScanner.swift by properly formatting long lines, adding consistent spacing, and breaking up complex expressions
 - Swift 6 compatibility: Resolved 4 actor isolation warnings in SnapshotStore by removing actor and using data transfer objects
+- Phase A: Completed - Core Decomposition with OUILoader, DeviceRepository integration, LoggingService integration, and SnapshotStore integration
 
 ---
 Append future milestone notes below with date + summary.

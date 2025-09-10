@@ -4,14 +4,15 @@ import Combine
 class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, ObservableObject {
     private let repository = DeviceRepository.Repository()
     private let logger = LoggingService.Logger(maxSize: 400)
+    private let ouiLoader = OUILoader()
+    private let snapshotStore = SnapshotStore.Store(fileURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("devices_snapshot.json"))
     private let wildcardBrowser = NetServiceBrowser()
     private var serviceBrowsers: [String: NetServiceBrowser] = [:]
     private var discoveredServices: [String: [NetService]] = [:]
-    @Published var devices: [String: Device] = [:]
+    @Published private(set) var devices: [String: Device] = [:]
     @Published var debugLog: [String] = []
     @Published var isPaused: Bool = false
     private var pingedHosts: Set<String> = []
-    private var ouiDict: [String: String] = [:]
     private var updateTimer: Timer?
     internal var fallbackStarted = false
 
@@ -19,7 +20,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible, Codable { case unknown=0, low=1, medium=2, high=3; static func < (l:Self,r:Self)->Bool { l.rawValue<r.rawValue }; var description:String { ["Unknown","Low","Medium","High"][rawValue] } }
     struct Classification: Codable { let type: String?; let confidence: DeviceTypeConfidence; let reason: String }
 
-    override init() { super.init(); wildcardBrowser.delegate = self; loadOUIDatabase() }
+    override init() { super.init(); wildcardBrowser.delegate = self }
 
     // MARK: - Controls
     func startBrowsing() {
@@ -29,7 +30,10 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         if !fallbackStarted { startFallbackBrowsers() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self else { return }
-            if self.devices.isEmpty { self.startFallbackBrowsers() }
+            Task {
+                let devices = await self.repository.getDevices()
+                if devices.isEmpty { self.startFallbackBrowsers() }
+            }
         }
     }
 
@@ -50,7 +54,10 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
     func refresh() {
         log("Manual refresh")
-        devices.removeAll()
+        Task {
+            await repository.clear()
+            await updatePublishedDevices()
+        }
         discoveredServices.removeAll()
         pingedHosts.removeAll()
         serviceBrowsers.values.forEach { $0.stop() }
@@ -60,21 +67,55 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         if !isPaused { startBrowsing() }
     }
 
-    // MARK: - OUI
-    private func loadOUIDatabase() {
-        guard let url = Bundle.main.url(forResource: "oui", withExtension: "csv") else {
-            print("OUI database not found")
-            return
-        }
-        if let content = try? String(contentsOf: url, encoding: .utf8) {
-            for line in content.split(separator: "\n", omittingEmptySubsequences: true) {
-                let parts = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: true)
-                guard parts.count == 2 else { continue }
-                let oui = parts[0].replacingOccurrences(of: "-", with: "").lowercased()
-                ouiDict[oui] = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
-            }
+    // MARK: - Device Management
+    private func updatePublishedDevices() async {
+        let currentDevices = await repository.getDevices()
+        await MainActor.run {
+            self.devices = currentDevices
         }
     }
+
+    func getDevice(_ key: String) async -> Device? {
+        await repository.getDevice(key: key)
+    }
+
+    func updateDevice(_ key: String, device: Device) async {
+        await repository.updateDevice(key: key, device: device)
+        await updatePublishedDevices()
+    }
+
+    func removeDevice(_ key: String) async {
+        await repository.removeDevice(key: key)
+        await updatePublishedDevices()
+    }
+
+    func clearDevices() async {
+        await repository.clear()
+        await updatePublishedDevices()
+    }
+
+    // MARK: - Persistence
+    func saveSnapshot(metadata: [String: String] = [:]) async throws {
+        let currentDevices = await repository.getDevices()
+        try snapshotStore.save(devices: currentDevices, metadata: metadata)
+        log("Snapshot saved with \(currentDevices.count) devices")
+    }
+
+    func loadSnapshot() async throws {
+        guard let loadedDevices = try snapshotStore.load() else {
+            log("No snapshot found to load")
+            return
+        }
+        // Clear current devices and load from snapshot
+        await repository.clear()
+        for (key, device) in loadedDevices {
+            await repository.updateDevice(key: key, device: device)
+        }
+        await updatePublishedDevices()
+        log("Snapshot loaded with \(loadedDevices.count) devices")
+    }
+
+    // MARK: - OUI
 
     internal func startFallbackBrowsers() {
         guard !fallbackStarted else { return }
@@ -170,16 +211,19 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             }
         }
 
-        DispatchQueue.main.async { [weak self] in
+        Task { [weak self] in
             guard let self else { return }
-            if self.devices[key] == nil {
-                self.devices[key] = Device(hostname: host, ips: Set(ipv4 + ipv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: model)
+            var device = await self.repository.getDevice(key: key) ?? Device(hostname: host, ips: Set(ipv4 + ipv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: model)
+
+            if let m = model, device.modelHint == nil {
+                device.modelHint = m
             }
-            if let m = model, self.devices[key]!.modelHint == nil { self.devices[key]!.modelHint = m }
-            self.devices[key]!.ips.formUnion(ipv4 + ipv6)
-            self.devices[key]!.services.insert(ServiceInfo(name: service.name, port: service.port, type: trimmed))
-            self.applyClassification(for: key)
-            self.objectWillChange.send()
+            device.ips.formUnion(ipv4 + ipv6)
+            device.services.insert(ServiceInfo(name: service.name, port: service.port, type: trimmed))
+
+            await self.repository.updateDevice(key: key, device: device)
+            await self.updatePublishedDevices()
+            await self.applyClassification(for: key)
         }
 
         if let targetIP = ipv4.first ?? ipv6.first, !pingedHosts.contains(targetIP) {
@@ -196,13 +240,14 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private func pingAndGetMAC(for ip: String, hostname: String) {
         guard !ip.contains(":") else { return }
         if let mac = getMACFromARP(for: ip) {
-            DispatchQueue.main.async { [weak self] in
-                guard let self, var d = self.devices[hostname] else { return }
-                d.mac = mac
-                d.vendor = self.getVendor(from: mac)
-                self.devices[hostname] = d
-                self.applyClassification(for: hostname)
-                self.objectWillChange.send()
+            Task { [weak self] in
+                guard let self else { return }
+            guard var device = await self.repository.getDevice(key: hostname) else { return }
+                device.mac = mac
+                device.vendor = self.getVendor(from: mac)
+                await self.repository.updateDevice(key: hostname, device: device)
+                await self.updatePublishedDevices()
+                await self.applyClassification(for: hostname)
             }
             return
         }
@@ -211,23 +256,25 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self else { return }
             if let mac = self.getMACFromARP(for: ip) {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, var d = self.devices[hostname] else { return }
-                    d.mac = mac
-                    d.vendor = self.getVendor(from: mac)
-                    self.devices[hostname] = d
-                    self.applyClassification(for: hostname)
-                    self.objectWillChange.send()
+                Task { [weak self] in
+                    guard let self else { return }
+                guard var device = await self.repository.getDevice(key: hostname) else { return }
+                    device.mac = mac
+                    device.vendor = self.getVendor(from: mac)
+                    await self.repository.updateDevice(key: hostname, device: device)
+                    await self.updatePublishedDevices()
+                    await self.applyClassification(for: hostname)
                 }
             }
         }
         #else
-        DispatchQueue.main.async { [weak self] in
-            guard let self, var d = self.devices[hostname] else { return }
-            d.mac = "Not available on iOS"
-            self.devices[hostname] = d
-            self.applyClassification(for: hostname)
-            self.objectWillChange.send()
+        Task { [weak self] in
+            guard let self else { return }
+                guard var device = await self.repository.getDevice(key: hostname) else { return }
+            device.mac = "Not available on iOS"
+            await self.repository.updateDevice(key: hostname, device: device)
+            await self.updatePublishedDevices()
+            await self.applyClassification(for: hostname)
         }
         #endif
     }
@@ -278,16 +325,16 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     }
 
     private func getVendor(from mac: String) -> String? {
-        let oui = mac.prefix(8).replacingOccurrences(of: ":", with: "").lowercased()
-        return ouiDict[oui]
+        ouiLoader.getVendor(for: mac)
     }
 
     // MARK: - Classification (delegated)
-    func classifyDevice(hostname: String, services: Set<ServiceInfo>) -> Classification {
+    func classifyDevice(hostname: String, services: Set<ServiceInfo>) async -> Classification {
+        let device = await repository.getDevice(key: hostname)
         let ctx = DeviceClassifier.Context(
             hostname: hostname,
-            vendor: devices[hostname]?.vendor,
-            modelHint: devices[hostname]?.modelHint,
+            vendor: device?.vendor,
+            modelHint: device?.modelHint,
             services: services
         )
         let r = DeviceClassifier.classify(ctx)
@@ -302,15 +349,21 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         return Classification(type: r.type, confidence: map(r.confidence), reason: r.reason)
     }
 
-    internal func applyClassification(for key: String) {
-        guard var d = devices[key] else { return }
-        let c = classifyDevice(hostname: d.hostname, services: d.services)
-        if let t = c.type, (d.deviceType == nil || c.confidence >= d.deviceTypeConfidence || (d.deviceType == t && c.confidence > d.deviceTypeConfidence)) {
-            d.deviceType = t
-            d.deviceTypeConfidence = c.confidence
-            d.classificationReason = c.reason
+    internal func applyClassification(for key: String) async {
+        guard var device = await repository.getDevice(key: key) else { return }
+        let c = await classifyDevice(hostname: device.hostname, services: device.services)
+        if let t = c.type {
+            let shouldUpdate = device.deviceType == nil ||
+                              c.confidence >= device.deviceTypeConfidence ||
+                              (device.deviceType == t && c.confidence > device.deviceTypeConfidence)
+            if shouldUpdate {
+                device.deviceType = t
+                device.deviceTypeConfidence = c.confidence
+                device.classificationReason = c.reason
+                await repository.updateDevice(key: key, device: device)
+                await updatePublishedDevices()
+            }
         }
-        devices[key] = d
     }
 
     // MARK: - Service Display Names
