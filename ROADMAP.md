@@ -24,7 +24,7 @@ Self-contained execution plan. After each discrete step: implement → build (no
 |------|------|--------|---------------------|
 | 1 | Interface selection heuristic | DONE | Correct prioritized IPv4 chosen; clean build. |
 | 2 | Pause / Resume / Refresh controls | DONE | Buttons toggle state; refresh restarts only when not paused. |
-| 3 | Finalize separation + baseline tests | NEXT | Classifier centralized; formatter authoritative; unit tests pass. |
+| 3 | Finalize separation + baseline tests | DONE | Classifier centralized; formatter authoritative; unit tests pass. |
 | 4 | Maintain living roadmap | ACTIVE | Updated after each step. |
 
 ## 4. Step 3 Detailed Tasks
@@ -64,9 +64,13 @@ Self-contained execution plan. After each discrete step: implement → build (no
 - Code builds successfully on both macOS and iOS targets.
 - ROADMAP updated / committed.
 
+**Definition of Done for All Steps:**
+Before committing any code changes, the application MUST build successfully without any errors or warnings. This ensures code quality and prevents regressions.
+
 ## 5. Step 4: Architecture Preparation
 | Step | Goal | Status |
 |------|------|--------|
+| 4.1 | Extract DeviceRepository (actor-based) | Pending |
 | 4.1 | Extract DeviceRepository (actor-based) | Pending |
 | 4.2 | Add LoggingService with ring buffer | Pending |
 | 4.3 | Implement SnapshotStore for persistence | Pending |
@@ -213,8 +217,9 @@ Added network metadata display, manual scan controls (pause/resume/refresh), str
 - Step 1: Complete & committed
 - Step 2: Complete & recorded here
 - AGENTS.md: Created with build/test commands and style guidelines
-- ROADMAP2.md: Merged into ROADMAP.md (pending cleanup)
-- Next (pending approval): Step 3 integration + tests
+- ROADMAP2.md: Merged into ROADMAP.md and removed
+- Step 3: Completed - centralized classifier, enforced ServiceNameFormatter, added comprehensive unit tests
+- Next (pending approval): Step 4 architecture preparation
 
 ---
 Append future milestone notes below with date + summary.

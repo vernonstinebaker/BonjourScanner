@@ -11,7 +11,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private var pingedHosts: Set<String> = []
     private var ouiDict: [String: String] = [:]
     private var updateTimer: Timer?
-    private var fallbackStarted = false
+    internal var fallbackStarted = false
 
     struct Device { var hostname: String; var ips: Set<String>; var services: Set<ServiceInfo>; var mac: String?; var vendor: String?; var deviceType: String?; var modelHint: String?; var deviceTypeConfidence: DeviceTypeConfidence = .unknown; var classificationReason: String? }
     enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible { case unknown=0, low=1, medium=2, high=3; static func < (l:Self,r:Self)->Bool { l.rawValue<r.rawValue }; var description:String { ["Unknown","Low","Medium","High"][rawValue] } }
@@ -28,7 +28,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     // MARK: - OUI
     private func loadOUIDatabase() { guard let url = Bundle.main.url(forResource: "oui", withExtension: "csv") else { print("OUI database not found"); return }; if let content = try? String(contentsOf: url, encoding: .utf8) { for line in content.split(separator: "\n", omittingEmptySubsequences: true) { let parts = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: true); guard parts.count==2 else { continue }; let oui = parts[0].replacingOccurrences(of: "-", with: "").lowercased(); ouiDict[oui] = parts[1].trimmingCharacters(in: .whitespacesAndNewlines) } } }
 
-    private func startFallbackBrowsers() { guard !fallbackStarted else { return }; fallbackStarted = true; let types=["_http._tcp.","_https._tcp.","_ssh._tcp.","_smb._tcp.","_afpovertcp._tcp.","_airplay._tcp.","_raop._tcp.","_hap._tcp.","_homekit._tcp.","_miio._udp.","_ipp._tcp.","_printer._tcp.","_googlecast._tcp.","_spotify-connect._tcp."]; log("Fallback browse: \(types.joined(separator:", "))"); for t in types where serviceBrowsers[t]==nil { let b=NetServiceBrowser(); b.delegate=self; b.searchForServices(ofType:t,inDomain:"local."); serviceBrowsers[t]=b } }
+    internal func startFallbackBrowsers() { guard !fallbackStarted else { return }; fallbackStarted = true; let types=["_http._tcp.","_https._tcp.","_ssh._tcp.","_smb._tcp.","_afpovertcp._tcp.","_airplay._tcp.","_raop._tcp.","_hap._tcp.","_homekit._tcp.","_miio._udp.","_ipp._tcp.","_printer._tcp.","_googlecast._tcp.","_spotify-connect._tcp."]; log("Fallback browse: \(types.joined(separator:", "))"); for t in types where serviceBrowsers[t]==nil { let b=NetServiceBrowser(); b.delegate=self; b.searchForServices(ofType:t,inDomain:"local."); serviceBrowsers[t]=b } }
 
     private func log(_ msg:String){ let stamp=String(format:"%0.3f", Date().timeIntervalSince1970); let line="[\(stamp)] \(msg)"; print(line); debugLog.append(line); if debugLog.count>400 { debugLog.removeFirst(debugLog.count-400) } }
 
@@ -79,7 +79,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
     // MARK: - Classification (delegated)
     func classifyDevice(hostname:String, services:Set<ServiceInfo>)->Classification { let ctx=DeviceClassifier.Context(hostname:hostname, vendor:devices[hostname]?.vendor, modelHint:devices[hostname]?.modelHint, services:services); let r=DeviceClassifier.classify(ctx); func map(_ c:DeviceClassifier.DeviceTypeConfidence)->DeviceTypeConfidence { switch c { case .unknown: return .unknown; case .low: return .low; case .medium: return .medium; case .high: return .high } }; return Classification(type:r.type, confidence:map(r.confidence), reason:r.reason) }
-    private func applyClassification(for key:String){ guard var d=devices[key] else { return }; let c=classifyDevice(hostname:d.hostname, services:d.services); if let t=c.type, (d.deviceType == nil || c.confidence >= d.deviceTypeConfidence || (d.deviceType == t && c.confidence > d.deviceTypeConfidence)) { d.deviceType=t; d.deviceTypeConfidence=c.confidence; d.classificationReason=c.reason }; devices[key]=d }
+    internal func applyClassification(for key:String){ guard var d=devices[key] else { return }; let c=classifyDevice(hostname:d.hostname, services:d.services); if let t=c.type, (d.deviceType == nil || c.confidence >= d.deviceTypeConfidence || (d.deviceType == t && c.confidence > d.deviceTypeConfidence)) { d.deviceType=t; d.deviceTypeConfidence=c.confidence; d.classificationReason=c.reason }; devices[key]=d }
 
     // MARK: - Service Display Names
     func getServiceDisplayName(port:Int, type:String, name:String)->String { ServiceNameFormatter.displayName(port: port, type: type, instanceName: name) }
