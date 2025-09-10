@@ -190,10 +190,10 @@ Priority | Action | Status
 ---------|--------|-------
 P0 | Create AGENTS.md with build/test commands and style guidelines | Done
 P0 | Merge ROADMAP2.md into ROADMAP.md and remove backup | Done
-P1 | Step 3: Centralize classifier (remove legacy) | Pending
-P1 | Step 3: Add baseline tests (formatter + classifier) | Pending
-P1 | Step 3: Enforce ServiceNameFormatter usage | Pending
-P2 | Remove dead classifyDevice branches | Pending
+P1 | Step 3: Centralize classifier (remove legacy) | Done
+P1 | Step 3: Add baseline tests (formatter + classifier) | Done
+P1 | Step 3: Enforce ServiceNameFormatter usage | Done
+P2 | Remove dead classifyDevice branches | Done
 P2 | Draft DeviceRepository design (actor vs queue) | Pending
 P3 | SnapshotStore schema sketch | Pending
 
