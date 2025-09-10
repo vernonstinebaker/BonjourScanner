@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var scanner = BonjourScanner()
+    @StateObject private var networkInfo = NetworkInfoService() // added network info provider
     @State private var selectedDeviceKey: String? = nil
     @State private var isSearchPresented = false
     @State private var searchText = ""
@@ -27,7 +28,7 @@ struct ContentView: View {
             if d.vendor?.lowercased().contains(q) == true { return true }
             if d.deviceType?.lowercased().contains(q) == true { return true }
             if d.services.contains(where: { svc in
-                let disp = svc.displayName(in: scanner).lowercased()
+                let disp = svc.displayName.lowercased()
                 return disp.contains(q) || svc.name.lowercased().contains(q) || svc.type.lowercased().contains(q) || String(svc.port).contains(q)
             }) { return true }
             return false
@@ -90,11 +91,18 @@ struct ContentView: View {
                             Circle().stroke(accentGreen, lineWidth: 2).frame(width: 26, height: 26)
                             Image(systemName: "globe").foregroundColor(accentGreen)
                         }
-                        Text("HomeNetwork_5G").foregroundColor(.gray).font(.subheadline)
+                        Text(networkInfo.ssid.isEmpty ? "—" : networkInfo.ssid)
+                            .foregroundColor(.gray)
+                            .font(.subheadline)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
                     HStack(spacing: 10) {
                         Image(systemName: "waveform.path.ecg").foregroundColor(accentGreen)
-                        Text("192.168.1.1").foregroundColor(.gray).font(.subheadline)
+                        Text(networkInfo.primaryIPAddress)
+                            .foregroundColor(.gray)
+                            .font(.subheadline)
+                            .monospacedDigit()
                     }
                 }
             }
@@ -122,7 +130,7 @@ struct ContentView: View {
                 Divider().background(Color.white.opacity(0.03)).frame(height: 60)
                 // Count unique grouped services across devices for meaning
                 let serviceTotal = scanner.devices.values.reduce(0) { partial, device in
-                    let uniqueNames = Set(device.services.map { $0.displayName(in: scanner) })
+                    let uniqueNames = Set(device.services.map { $0.displayName })
                     return partial + uniqueNames.count
                 }
                 StatView(number: serviceTotal, title: "Services", accentGreen: accentGreen).frame(maxWidth: .infinity)
@@ -224,7 +232,7 @@ fileprivate struct DeviceCardView: View {
     private var servicePills: some View {
         // Pre-compute data outside of ViewBuilder to avoid control-flow build errors
         let servicesEmpty = device.services.isEmpty
-        let grouped = servicesEmpty ? [String: [BonjourScanner.ServiceInfo]]() : Dictionary(grouping: device.services) { $0.displayName(in: scanner) }
+        let grouped: [String: [ServiceInfo]] = servicesEmpty ? [:] : Dictionary(grouping: device.services) { $0.displayName }
         var pillLabels: [String] = []
         if !servicesEmpty {
             let sortedNames = grouped.keys.sorted()
@@ -350,7 +358,7 @@ fileprivate struct DeviceDetailView: View {
             Text("Services").font(.headline)
             if device.services.isEmpty { Text("None discovered").font(.caption).foregroundColor(.secondary) }
             else {
-                let grouped = Dictionary(grouping: device.services) { $0.displayName(in: scanner) }
+                let grouped = Dictionary(grouping: device.services) { $0.displayName }
                 ForEach(grouped.keys.sorted(), id: \.self) { key in
                     if let list = grouped[key] {
                         VStack(alignment: .leading, spacing: 2) {
