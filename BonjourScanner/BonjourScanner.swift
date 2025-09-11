@@ -20,8 +20,6 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     internal var fallbackStarted = false
     private var arpScanPerformed = false
 
-
-
     override init() {
         let snapshotStore = SnapshotStore.Store(fileURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("devices_snapshot.json"))
         self.classificationService = DeviceClassificationService(repository: repository)
@@ -130,7 +128,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         loggingCoordinator.log("Snapshot loaded with \(deviceCount) devices")
     }
 
-    // MARK: - OUI
+    // MARK: - Service Discovery
 
     internal func startFallbackBrowsers() {
         guard !fallbackStarted else { return }
@@ -151,8 +149,6 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             serviceBrowsers[t] = b
         }
     }
-
-
 
     // MARK: - Browser Delegate
     func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
