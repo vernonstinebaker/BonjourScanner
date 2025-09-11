@@ -131,9 +131,9 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                 scanner.networkQueue.async { [weak scanner] in
                     Task { @MainActor in
                         scanner?.readARPTableForExistingDevices()
-                    }
                 }
             }
+        }
 
             // PHASE 3: MEDIUM - Schedule subnet scanning (network I/O, background)
             scanner.networkQueue.asyncAfter(deadline: .now() + 2) { [weak scanner] in
@@ -598,9 +598,9 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                         self.networkQueue.async { [weak self] in
                             Task { @MainActor in
                                 self?.pingAndGetMAC(for: targetIP, hostname: actualDeviceKey)
-                            }
-                        }
-                   }
+              }
+          }
+        }
 
                  // Performance optimization: defer classification to avoid blocking
                  let capturedActualDeviceKey = actualDeviceKey
@@ -624,28 +624,36 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     // MARK: - ARP Table Reading (Fast)
     private func readARPTableForExistingDevices() {
         let arpTable = networkScanner.getARPTable()
-        var updatedCount = 0
+        // Move ALL ARP processing to background queue to prevent UI blocking
+        processingQueue.async { [weak self] in
+            guard let self else { return }
 
-        // Get current devices
-        Task {
+            var localUpdatedCount = 0
 
-            for (ipString, macString) in arpTable {
-                // Check if we have a device with this IP
-                if let existingDevice = await repository.findDeviceByIP(ipString) {
-                    var updatedDevice = existingDevice.device
+            Task {
 
-                    // Only update if MAC is missing or different
-                    if updatedDevice.mac == nil || updatedDevice.mac != macString {
-                        updatedDevice.mac = macString
+                for (ipString, macString) in arpTable {
+                    // Check if we have a device with this IP
+                    if let existingDevice = await self.repository.findDeviceByIP(ipString) {
+                        var updatedDevice = existingDevice.device
 
-                        // Update device immediately with MAC (vendor lookup happens in background)
-                        await repository.updateDevice(key: existingDevice.key, device: updatedDevice)
+                        // Only update if MAC is missing or different
+                        if updatedDevice.mac == nil || updatedDevice.mac != macString {
+                            updatedDevice.mac = macString
 
-                        // Move vendor lookup to background
-                        let macForVendor = macString
-                        let deviceKeyForVendor = existingDevice.key
-                        processingQueue.async { [weak self] in
-                            guard let self else { return }
+                            // Update device with MAC in background
+                            await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
+
+                            // Log on main thread
+                            if existingDevice.device.mac == nil {
+                                await MainActor.run {
+                                    self.loggingCoordinator.log("🔗 Updated \(existingDevice.key) with MAC \(macString)")
+                                }
+                            }
+
+                            // Vendor lookup in background
+                            let macForVendor = macString
+                            let deviceKeyForVendor = existingDevice.key
                             Task { @MainActor in
                                 do {
                                     if let vendor = try self.networkScanner.getVendor(from: macForVendor) {
@@ -659,25 +667,26 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                                     // Vendor lookup failed - this is expected for many MACs
                                 }
                             }
-                        }
-                        updatedCount += 1
+                             localUpdatedCount += 1
+                         }
+                     }
 
-                        // Log only for significant updates
-                        if existingDevice.device.mac == nil {
-                            loggingCoordinator.log("🔗 Updated \(existingDevice.key) with MAC \(macString)")
-                        }
-                    }
-                }
-            }
-
-            if updatedCount > 0 {
-                loggingCoordinator.log("✅ ARP table scan: updated \(updatedCount) devices with MAC addresses")
-                await updatePublishedDevices()
-            } else if !arpTable.isEmpty {
-                loggingCoordinator.log("ℹ️ ARP table scan: \(arpTable.count) entries found, no new MAC updates needed")
-            }
-        }
-    }
+                     // Update UI and log results on main thread
+                     await MainActor.run {
+                         if localUpdatedCount > 0 {
+                             self.loggingCoordinator.log("✅ ARP table scan: updated \(localUpdatedCount) devices with MAC addresses")
+                         } else if !arpTable.isEmpty {
+                             self.loggingCoordinator.log("ℹ️ ARP table scan: \(arpTable.count) entries found, no new MAC updates needed")
+                         }
+                         // Update published devices to reflect changes
+                         Task {
+                             await self.updatePublishedDevices()
+                         }
+                     }
+                 }
+             }
+         }
+     }
 
     // MARK: - ARP Subnet Scanning
     private func scanLocalSubnet() {
@@ -803,72 +812,87 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                loggingCoordinator.log("DEBUG: MAC lookup for local device '\(hostname)' at IP='\(ip)'")
            }
 
-          // Try to get MAC address using network scanner
-          do {
-              if let mac = try networkScanner.getMAC(for: ip) {
-                  loggingCoordinator.log("DEBUG: Found MAC '\(mac)' for hostname='\(hostname)' at IP='\(ip)'")
-                  Task { [weak self] in
-                      guard let self else {
-                          print("DEBUG: Self is nil, aborting MAC update")
-                          return
-                      }
+           // Try to get MAC address using network scanner
+           do {
+               if let mac = try networkScanner.getMAC(for: ip) {
+                   loggingCoordinator.log("DEBUG: Found MAC '\(mac)' for hostname='\(hostname)' at IP='\(ip)'")
 
-                       // Try to find the device by hostname first, then by IP if that fails
-                       var deviceKey = hostname
-                       var device = await self.repository.getDevice(key: deviceKey)
-
-                       if device == nil {
-                           // If not found by hostname, try to find by IP
-                           if let existingDevice = await self.repository.findDeviceByIP(ip) {
-                               deviceKey = existingDevice.key
-                               device = existingDevice.device
-                           }
-                       }
-
-                       guard var device = device else {
-                           // Only log if this is a local device or first attempt
-                           if hostname.contains("vdsMini") || ip == "192.168.1.29" {
-                               loggingCoordinator.log("DEBUG: Device not found for MAC update: '\(hostname)' at '\(ip)'")
-                           }
+                   // Move ALL device operations to background queue to prevent UI blocking
+                   self.processingQueue.async { [weak self] in
+                       guard let self else {
+                           print("DEBUG: Self is nil, aborting MAC update")
                            return
                        }
 
-                        // Set MAC and vendor
-                        device.mac = mac
+                       Task {
+                           // Perform all repository operations in background
+                           var deviceKey = hostname
+                           var device = await self.repository.getDevice(key: deviceKey)
 
-                        // Move vendor lookup to background to avoid blocking UI
-                        let macForVendor = mac
-                        self.processingQueue.async { [weak self] in
-                            guard let self else { return }
-                            Task { @MainActor in
-                                do {
-                                    if let vendor = try self.networkScanner.getVendor(from: macForVendor) {
-                                        // Update device with vendor info
-                                        var updatedDevice = await self.repository.getDevice(key: deviceKey) ?? device
-                                        updatedDevice.vendor = vendor
-                                        await self.repository.updateDevice(key: deviceKey, device: updatedDevice)
-                                        await self.updatePublishedDevices()
-                                    }
-                                } catch {
-                                    // Vendor lookup failed - this is expected for many MACs
-                                    // Don't log these failures as they're normal
-                                }
-                            }
-                        }
+                           if device == nil {
+                               // If not found by hostname, try to find by IP
+                               if let existingDevice = await self.repository.findDeviceByIP(ip) {
+                                   deviceKey = existingDevice.key
+                                   device = existingDevice.device
+                               }
+                           }
 
-                       await self.repository.updateDevice(key: deviceKey, device: device)
-                       await self.updatePublishedDevices()
-                       try await self.applyClassification(for: deviceKey)
+                           guard var device = device else {
+                               // Only log if this is a local device or first attempt
+                               if hostname.contains("vdsMini") || ip == "192.168.1.29" {
+                                   await MainActor.run {
+                                       self.loggingCoordinator.log("DEBUG: Device not found for MAC update: '\(hostname)' at '\(ip)'")
+                                   }
+                               }
+                               return
+                           }
 
-                       // Only log successful updates for local devices
-                       if hostname.contains("vdsMini") || ip == "192.168.1.29" {
-                           loggingCoordinator.log("DEBUG: Updated '\(deviceKey)' with MAC '\(mac)'")
+                           // Set MAC
+                           device.mac = mac
+
+                           // Update device with MAC in background
+                           await self.repository.updateDevice(key: deviceKey, device: device)
+
+                           // Update UI on main thread
+                           await MainActor.run {
+                               self.loggingCoordinator.log("DEBUG: Updated '\(deviceKey)' with MAC '\(mac)'")
+                           }
+
+                           // Apply classification in background
+                           do {
+                               try await self.applyClassification(for: deviceKey)
+                           } catch {
+                               await MainActor.run {
+                                   self.loggingCoordinator.log("Classification failed for \(deviceKey): \(error.localizedDescription)")
+                               }
+                           }
+
+                           // Update published devices on main thread
+                           await self.updatePublishedDevices()
+
+                           // Vendor lookup - already in background queue
+                           let macForVendor = mac
+                           Task { @MainActor in
+                               do {
+                                   if let vendor = try self.networkScanner.getVendor(from: macForVendor) {
+                                       // Update device with vendor info
+                                       if var deviceToUpdate = await self.repository.getDevice(key: deviceKey) {
+                                           deviceToUpdate.vendor = vendor
+                                           await self.repository.updateDevice(key: deviceKey, device: deviceToUpdate)
+                                           await self.updatePublishedDevices()
+                                       }
+                                   }
+                               } catch {
+                                   // Vendor lookup failed - this is expected for many MACs
+                                   // Don't log these failures as they're normal
+                               }
+                           }
                        }
-                  }
-                  return
-              } else {
-                  loggingCoordinator.log("DEBUG: No MAC found for hostname='\(hostname)' at IP='\(ip)'")
-              }
+                   }
+                   return
+               } else {
+                   loggingCoordinator.log("DEBUG: No MAC found for hostname='\(hostname)' at IP='\(ip)'")
+               }
           } catch {
               loggingCoordinator.log("DEBUG: MAC lookup failed for IP='\(ip)': \(error.localizedDescription)")
               if let bonjourError = error as? BonjourScannerError {
