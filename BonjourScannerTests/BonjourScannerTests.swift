@@ -319,6 +319,432 @@ struct BonjourScannerTests {
         #expect(scanner.isPaused == false)
     }
 
+    // MARK: - Search and Filter Tests
+
+    @MainActor
+    @Test func testDevicesViewModelSearchByHostname() async throws {
+        let scanner = BonjourScanner()
+        let viewModel = DevicesViewModel(scanner: scanner)
+
+        // Add test devices
+        let device1 = Device(
+            hostname: "MacBook-Pro.local",
+            ips: ["192.168.1.100"],
+            services: [],
+            mac: nil,
+            vendor: "Apple",
+            deviceType: "MacBook Pro",
+            modelHint: nil,
+            deviceTypeConfidence: .high,
+            classificationReason: nil
+        )
+
+        let device2 = Device(
+            hostname: "iPhone.local",
+            ips: ["192.168.1.101"],
+            services: [],
+            mac: nil,
+            vendor: "Apple",
+            deviceType: "iPhone",
+            modelHint: nil,
+            deviceTypeConfidence: .high,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice("MacBook-Pro.local", device: device1)
+        await scanner.updateDevice("iPhone.local", device: device2)
+
+        // Test search by hostname
+        viewModel.searchText = "macbook"
+        #expect(viewModel.filteredDevices.count == 1)
+        #expect(viewModel.filteredDevices.keys.contains("MacBook-Pro.local"))
+
+        viewModel.searchText = "iphone"
+        #expect(viewModel.filteredDevices.count == 1)
+        #expect(viewModel.filteredDevices.keys.contains("iPhone.local"))
+
+        viewModel.searchText = "apple"
+        #expect(viewModel.filteredDevices.count == 2)
+    }
+
+    @MainActor
+    @Test func testDevicesViewModelSearchByIP() async throws {
+        let scanner = BonjourScanner()
+        let viewModel = DevicesViewModel(scanner: scanner)
+
+        let device = Device(
+            hostname: "TestDevice.local",
+            ips: ["192.168.1.100", "10.0.0.50"],
+            services: [],
+            mac: nil,
+            vendor: nil,
+            deviceType: nil,
+            modelHint: nil,
+            deviceTypeConfidence: .unknown,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice("TestDevice.local", device: device)
+
+        // Test search by IP
+        viewModel.searchText = "192.168"
+        #expect(viewModel.filteredDevices.count == 1)
+
+        viewModel.searchText = "10.0.0"
+        #expect(viewModel.filteredDevices.count == 1)
+
+        viewModel.searchText = "192.168.1.100"
+        #expect(viewModel.filteredDevices.count == 1)
+
+        viewModel.searchText = "nonexistent"
+        #expect(viewModel.filteredDevices.count == 0)
+    }
+
+    @MainActor
+    @Test func testDevicesViewModelSearchByMAC() async throws {
+        let scanner = BonjourScanner()
+        let viewModel = DevicesViewModel(scanner: scanner)
+
+        let device = Device(
+            hostname: "TestDevice.local",
+            ips: ["192.168.1.100"],
+            services: [],
+            mac: "AA:BB:CC:DD:EE:FF",
+            vendor: "Test Vendor",
+            deviceType: nil,
+            modelHint: nil,
+            deviceTypeConfidence: .unknown,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice("TestDevice.local", device: device)
+
+        // Test search by MAC address
+        viewModel.searchText = "AA:BB:CC"
+        #expect(viewModel.filteredDevices.count == 1)
+
+        viewModel.searchText = "aabbcc"
+        #expect(viewModel.filteredDevices.count == 1)
+
+        viewModel.searchText = "vendor"
+        #expect(viewModel.filteredDevices.count == 1)
+    }
+
+    @MainActor
+    @Test func testDevicesViewModelSearchByService() async throws {
+        let scanner = BonjourScanner()
+        let viewModel = DevicesViewModel(scanner: scanner)
+
+        let device = Device(
+            hostname: "Printer.local",
+            ips: ["192.168.1.100"],
+            services: [
+                ServiceInfo(name: "Printer", port: 631, type: "_ipp._tcp"),
+                ServiceInfo(name: "Printer", port: 80, type: "_http._tcp")
+            ],
+            mac: nil,
+            vendor: nil,
+            deviceType: "Network Printer",
+            modelHint: nil,
+            deviceTypeConfidence: .medium,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice("Printer.local", device: device)
+
+        // Test search by service name
+        viewModel.searchText = "printer"
+        #expect(viewModel.filteredDevices.count == 1)
+
+        viewModel.searchText = "ipp"
+        #expect(viewModel.filteredDevices.count == 1)
+
+        viewModel.searchText = "http"
+        #expect(viewModel.filteredDevices.count == 1)
+
+        viewModel.searchText = "631"
+        #expect(viewModel.filteredDevices.count == 1)
+    }
+
+    @MainActor
+    @Test func testDevicesViewModelDeviceTypeFilter() async throws {
+        let scanner = BonjourScanner()
+        let viewModel = DevicesViewModel(scanner: scanner)
+
+        let macDevice = Device(
+            hostname: "MacBook.local",
+            ips: ["192.168.1.100"],
+            services: [],
+            mac: nil,
+            vendor: "Apple",
+            deviceType: "MacBook Pro",
+            modelHint: nil,
+            deviceTypeConfidence: .high,
+            classificationReason: nil
+        )
+
+        let printerDevice = Device(
+            hostname: "Printer.local",
+            ips: ["192.168.1.101"],
+            services: [ServiceInfo(name: "Printer", port: 631, type: "_ipp._tcp")],
+            mac: nil,
+            vendor: nil,
+            deviceType: "Network Printer",
+            modelHint: nil,
+            deviceTypeConfidence: .medium,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice("MacBook.local", device: macDevice)
+        await scanner.updateDevice("Printer.local", device: printerDevice)
+
+        // Test device type filter
+        viewModel.selectedDeviceType = "MacBook Pro"
+        #expect(viewModel.filteredDevices.count == 1)
+        #expect(viewModel.filteredDevices.keys.contains("MacBook.local"))
+
+        viewModel.selectedDeviceType = "Network Printer"
+        #expect(viewModel.filteredDevices.count == 1)
+        #expect(viewModel.filteredDevices.keys.contains("Printer.local"))
+
+        viewModel.selectedDeviceType = nil
+        #expect(viewModel.filteredDevices.count == 2)
+    }
+
+    @MainActor
+    @Test func testDevicesViewModelVendorFilter() async throws {
+        let scanner = BonjourScanner()
+        let viewModel = DevicesViewModel(scanner: scanner)
+
+        let appleDevice = Device(
+            hostname: "iPhone.local",
+            ips: ["192.168.1.100"],
+            services: [],
+            mac: nil,
+            vendor: "Apple",
+            deviceType: "iPhone",
+            modelHint: nil,
+            deviceTypeConfidence: .high,
+            classificationReason: nil
+        )
+
+        let samsungDevice = Device(
+            hostname: "Galaxy.local",
+            ips: ["192.168.1.101"],
+            services: [],
+            mac: nil,
+            vendor: "Samsung",
+            deviceType: "Android Phone",
+            modelHint: nil,
+            deviceTypeConfidence: .high,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice("iPhone.local", device: appleDevice)
+        await scanner.updateDevice("Galaxy.local", device: samsungDevice)
+
+        // Test vendor filter
+        viewModel.selectedVendor = "Apple"
+        #expect(viewModel.filteredDevices.count == 1)
+        #expect(viewModel.filteredDevices.keys.contains("iPhone.local"))
+
+        viewModel.selectedVendor = "Samsung"
+        #expect(viewModel.filteredDevices.count == 1)
+        #expect(viewModel.filteredDevices.keys.contains("Galaxy.local"))
+
+        viewModel.selectedVendor = nil
+        #expect(viewModel.filteredDevices.count == 2)
+    }
+
+    @MainActor
+    @Test func testDevicesViewModelCombinedFilters() async throws {
+        let scanner = BonjourScanner()
+        let viewModel = DevicesViewModel(scanner: scanner)
+
+        let device1 = Device(
+            hostname: "MacBook.local",
+            ips: ["192.168.1.100"],
+            services: [],
+            mac: nil,
+            vendor: "Apple",
+            deviceType: "MacBook Pro",
+            modelHint: nil,
+            deviceTypeConfidence: .high,
+            classificationReason: nil
+        )
+
+        let device2 = Device(
+            hostname: "iPhone.local",
+            ips: ["192.168.1.101"],
+            services: [],
+            mac: nil,
+            vendor: "Apple",
+            deviceType: "iPhone",
+            modelHint: nil,
+            deviceTypeConfidence: .high,
+            classificationReason: nil
+        )
+
+        let device3 = Device(
+            hostname: "Printer.local",
+            ips: ["192.168.1.102"],
+            services: [ServiceInfo(name: "Printer", port: 631, type: "_ipp._tcp")],
+            mac: nil,
+            vendor: "HP",
+            deviceType: "Network Printer",
+            modelHint: nil,
+            deviceTypeConfidence: .medium,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice("MacBook.local", device: device1)
+        await scanner.updateDevice("iPhone.local", device: device2)
+        await scanner.updateDevice("Printer.local", device: device3)
+
+        // Test combined search and filter
+        viewModel.searchText = "apple"
+        viewModel.selectedDeviceType = "MacBook Pro"
+        #expect(viewModel.filteredDevices.count == 1)
+        #expect(viewModel.filteredDevices.keys.contains("MacBook.local"))
+
+        // Test search with vendor filter
+        viewModel.searchText = "192.168"
+        viewModel.selectedVendor = "HP"
+        #expect(viewModel.filteredDevices.count == 1)
+        #expect(viewModel.filteredDevices.keys.contains("Printer.local"))
+
+        // Clear filters
+        viewModel.clearFilters()
+        #expect(viewModel.filteredDevices.count == 3)
+        #expect(viewModel.searchText.isEmpty)
+        #expect(viewModel.selectedDeviceType == nil)
+        #expect(viewModel.selectedVendor == nil)
+    }
+
+    @MainActor
+    @Test func testDevicesViewModelSorting() async throws {
+        let scanner = BonjourScanner()
+        let viewModel = DevicesViewModel(scanner: scanner)
+
+        let device1 = Device(
+            hostname: "Zulu.local",
+            ips: ["192.168.1.100"],
+            services: [],
+            mac: nil,
+            vendor: "Apple",
+            deviceType: "MacBook Pro",
+            modelHint: nil,
+            deviceTypeConfidence: .high,
+            classificationReason: nil
+        )
+
+        let device2 = Device(
+            hostname: "Alpha.local",
+            ips: ["192.168.1.101"],
+            services: [],
+            mac: nil,
+            vendor: "Samsung",
+            deviceType: "Android Phone",
+            modelHint: nil,
+            deviceTypeConfidence: .high,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice("Zulu.local", device: device1)
+        await scanner.updateDevice("Alpha.local", device: device2)
+
+        // Test hostname sorting (ascending)
+        viewModel.sortOption = .hostname
+        viewModel.sortAscending = true
+        #expect(viewModel.filteredKeys.first == "Alpha.local")
+        #expect(viewModel.filteredKeys.last == "Zulu.local")
+
+        // Test hostname sorting (descending)
+        viewModel.sortAscending = false
+        #expect(viewModel.filteredKeys.first == "Zulu.local")
+        #expect(viewModel.filteredKeys.last == "Alpha.local")
+
+        // Test IP address sorting
+        viewModel.sortOption = .ipAddress
+        viewModel.sortAscending = true
+        #expect(viewModel.filteredKeys.first == "Zulu.local") // 192.168.1.100 comes before 192.168.1.101
+        #expect(viewModel.filteredKeys.last == "Alpha.local")
+    }
+
+    @MainActor
+    @Test func testDevicesViewModelEmptySearch() async throws {
+        let scanner = BonjourScanner()
+        let viewModel = DevicesViewModel(scanner: scanner)
+
+        let device = Device(
+            hostname: "TestDevice.local",
+            ips: ["192.168.1.100"],
+            services: [],
+            mac: nil,
+            vendor: nil,
+            deviceType: nil,
+            modelHint: nil,
+            deviceTypeConfidence: .unknown,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice("TestDevice.local", device: device)
+
+        // Test empty search returns all devices
+        viewModel.searchText = ""
+        #expect(viewModel.filteredDevices.count == 1)
+
+        // Test non-matching search returns no devices
+        viewModel.searchText = "nonexistentdevice"
+        #expect(viewModel.filteredDevices.count == 0)
+
+        // Test clearing search
+        viewModel.searchText = ""
+        #expect(viewModel.filteredDevices.count == 1)
+    }
+
+    @MainActor
+    @Test func testDevicesViewModelAvailableFilters() async throws {
+        let scanner = BonjourScanner()
+        let viewModel = DevicesViewModel(scanner: scanner)
+
+        let device1 = Device(
+            hostname: "MacBook.local",
+            ips: ["192.168.1.100"],
+            services: [],
+            mac: nil,
+            vendor: "Apple",
+            deviceType: "MacBook Pro",
+            modelHint: nil,
+            deviceTypeConfidence: .high,
+            classificationReason: nil
+        )
+
+        let device2 = Device(
+            hostname: "iPhone.local",
+            ips: ["192.168.1.101"],
+            services: [],
+            mac: nil,
+            vendor: "Apple",
+            deviceType: "iPhone",
+            modelHint: nil,
+            deviceTypeConfidence: .high,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice("MacBook.local", device: device1)
+        await scanner.updateDevice("iPhone.local", device: device2)
+
+        // Test available device types
+        #expect(viewModel.availableDeviceTypes.count == 2)
+        #expect(viewModel.availableDeviceTypes.contains("MacBook Pro"))
+        #expect(viewModel.availableDeviceTypes.contains("iPhone"))
+
+        // Test available vendors
+        #expect(viewModel.availableVendors.count == 1)
+        #expect(viewModel.availableVendors.contains("Apple"))
+    }
+
     // MARK: - Offline Mode Tests
 
     @MainActor

@@ -35,9 +35,13 @@ struct ContentView: View {
                         let displayDevices = devicesViewModel.devices.isEmpty && devicesViewModel.isOfflineMode ?
                             devicesViewModel.offlineDevices : devicesViewModel.devices
 
-                        if displayDevices.isEmpty {
+                        if devicesViewModel.filteredDevices.isEmpty {
                             if devicesViewModel.isOfflineMode {
                                 Text("No offline devices available")
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, 40)
+                            } else if !devicesViewModel.searchText.isEmpty || devicesViewModel.selectedDeviceType != nil || devicesViewModel.selectedVendor != nil {
+                                Text("No devices match your search criteria")
                                     .foregroundStyle(.secondary)
                                     .padding(.top, 40)
                             } else {
@@ -45,18 +49,15 @@ struct ContentView: View {
                                     .foregroundStyle(.secondary)
                                     .padding(.top, 40)
                             }
+                        } else {
+                            ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
+                                if let device = devicesViewModel.filteredDevices[key] {
+                                    DeviceCardView(scanner: scanner, device: device, accentGreen: accentGreen, cardBackground: cardBackground)
+                                        .padding(.horizontal)
+                                        .onTapGesture { selectedDeviceKey = key }
+                                }
+                            }
                         }
-                         ForEach(displayDevices.keys.sorted { key1, key2 in
-                             let ip1 = displayDevices[key1]?.bestDisplayIP ?? ""
-                             let ip2 = displayDevices[key2]?.bestDisplayIP ?? ""
-                             return ip1 < ip2
-                         }, id: \.self) { key in
-                             if let device = displayDevices[key] {
-                                 DeviceCardView(scanner: scanner, device: device, accentGreen: accentGreen, cardBackground: cardBackground)
-                                     .padding(.horizontal)
-                                     .onTapGesture { selectedDeviceKey = key }
-                             }
-                         }
                         Color.clear.frame(height: 140)
                     }.padding(.top, 6)
                 }
@@ -67,8 +68,12 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: Binding(get: { selectedDeviceKey != nil }, set: { if !$0 { selectedDeviceKey = nil } })) {
-            if let key = selectedDeviceKey, let device = scanner.devices[key] {
-                DeviceDetailView(scanner: scanner, deviceKey: key, device: device, dismissAction: { selectedDeviceKey = nil })
+            if let key = selectedDeviceKey {
+                // Try filtered devices first (for search results), then fall back to all devices
+                let device = devicesViewModel.filteredDevices[key] ?? scanner.devices[key]
+                if let device = device {
+                    DeviceDetailView(scanner: scanner, deviceKey: key, device: device, dismissAction: { selectedDeviceKey = nil })
+                } else { Text("Device not found") }
             } else { Text("Device not found") }
         }
         .sheet(isPresented: $isSearchPresented) { searchSheet }
