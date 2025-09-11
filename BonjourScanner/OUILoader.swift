@@ -4,7 +4,7 @@ import Foundation
 /// Parses oui.csv file and provides thread-safe access to vendor information.
 final class OUILoader {
     private var ouiDict: [String: String] = [:]
-    private let queue = DispatchQueue(label: "OUILoader.queue", attributes: .concurrent)
+    private let queue = DispatchQueue(label: "OUILoader.queue")
 
     init() {
         loadOUIDatabase()
@@ -68,9 +68,9 @@ final class OUILoader {
                 tempDict[oui] = vendor
             }
 
-            // Atomic update of the dictionary
+            // Atomic update of the dictionary through the queue
             let finalDict = tempDict
-            Task { @MainActor in
+            queue.sync {
                 self.ouiDict = finalDict
             }
         } catch {

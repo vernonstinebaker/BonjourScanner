@@ -106,6 +106,8 @@ Self-contained execution plan. After each discrete step: implement → build (no
 - **14.2**: ✅ Build succeeds without warnings on iOS simulator
 - **14.3**: ✅ Tests compile and run successfully
 - **14.4**: ✅ Performance optimizations integrated without breaking functionality
+- **14.5**: ✅ Fixed runtime crash in OUILoader queue.sync operations
+- **14.6**: ✅ Resolved Swift 6 main actor concurrency issues in tests
 
 #### Performance Improvements Achieved
 
