@@ -12,7 +12,7 @@ class DeviceClassificationService {
     }
 
     /// Classifies a device based on hostname and services
-    func classifyDevice(hostname: String, services: Set<ServiceInfo>) async -> Classification {
+    func classifyDevice(hostname: String, services: Set<ServiceInfo>) async throws -> Classification {
         let device = await repository.getDevice(key: hostname)
         let ctx = DeviceClassifier.Context(
             hostname: hostname,
@@ -28,21 +28,24 @@ class DeviceClassificationService {
     }
 
     /// Applies classification to a device and updates it in the repository
-    func applyClassification(for key: String) async {
-        guard var device = await repository.getDevice(key: key) else { return }
+    func applyClassification(for key: String) async throws {
+        guard let device = await repository.getDevice(key: key) else {
+            throw BonjourScannerError.repositoryAccessFailed(key: key)
+        }
 
-        let classification = await classifyDevice(hostname: device.hostname, services: device.services)
+        var updatedDevice = device
+        let classification = try await classifyDevice(hostname: device.hostname, services: device.services)
 
         if let deviceType = classification.type {
             let shouldUpdate = device.deviceType == nil ||
-                              classification.confidence >= device.deviceTypeConfidence ||
-                              (device.deviceType == deviceType && classification.confidence > device.deviceTypeConfidence)
+                               classification.confidence >= device.deviceTypeConfidence ||
+                               (device.deviceType == deviceType && classification.confidence > device.deviceTypeConfidence)
 
             if shouldUpdate {
-                device.deviceType = deviceType
-                device.deviceTypeConfidence = classification.confidence
-                device.classificationReason = classification.reason
-                await repository.updateDevice(key: key, device: device)
+                updatedDevice.deviceType = deviceType
+                updatedDevice.deviceTypeConfidence = classification.confidence
+                updatedDevice.classificationReason = classification.reason
+                await repository.updateDevice(key: key, device: updatedDevice)
             }
         }
     }

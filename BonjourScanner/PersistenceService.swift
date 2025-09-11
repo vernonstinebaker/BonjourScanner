@@ -16,13 +16,27 @@ class PersistenceService {
     /// Saves current devices to a snapshot with optional metadata
     func saveSnapshot(metadata: [String: String] = [:]) async throws {
         let currentDevices = await repository.getDevices()
-        try snapshotStore.save(devices: currentDevices, metadata: metadata)
+        do {
+            try snapshotStore.save(devices: currentDevices, metadata: metadata)
+        } catch let error as BonjourScannerError {
+            throw error
+        } catch {
+            throw BonjourScannerError.snapshotSaveFailed(reason: error.localizedDescription)
+        }
     }
 
     /// Loads devices from snapshot and updates the repository
     func loadSnapshot() async throws {
-        guard let loadedDevices = try snapshotStore.load() else {
-            return
+        let loadedDevices: [String: Device]
+        do {
+            guard let devices = try snapshotStore.load() else {
+                return
+            }
+            loadedDevices = devices
+        } catch let error as BonjourScannerError {
+            throw error
+        } catch {
+            throw BonjourScannerError.snapshotLoadFailed(reason: error.localizedDescription)
         }
 
         // Clear current devices and load from snapshot

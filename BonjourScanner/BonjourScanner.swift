@@ -256,7 +256,11 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
             await self.repository.updateDevice(key: actualDeviceKey, device: device)
             await self.updatePublishedDevices()
-            await self.applyClassification(for: actualDeviceKey)
+            do {
+                try await self.applyClassification(for: actualDeviceKey)
+            } catch {
+                self.loggingCoordinator.log("Classification failed for \(actualDeviceKey): \(error.localizedDescription)")
+            }
         }
 
         if let targetIP = ipv4.first ?? ipv6.first, !pingedHosts.contains(targetIP) {
@@ -271,13 +275,18 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
     // MARK: - ARP Subnet Scanning
     private func scanLocalSubnet() {
-        let subnetIPs = networkScanner.scanLocalSubnet()
-        loggingCoordinator.log("Scanning subnet with \(subnetIPs.count) IPs")
+        do {
+            let subnetIPs = try networkScanner.scanLocalSubnet()
+            loggingCoordinator.log("Scanning subnet with \(subnetIPs.count) IPs")
 
-        for ip in subnetIPs {
-            DispatchQueue.global().async { [weak self] in
-                self?.pingAndDiscoverDevice(at: ip)
+            for ip in subnetIPs {
+                DispatchQueue.global().async { [weak self] in
+                    self?.pingAndDiscoverDevice(at: ip)
+                }
             }
+        } catch {
+            loggingCoordinator.log("Subnet scanning failed: \(error.localizedDescription)")
+            // Could add user notification here
         }
     }
 
@@ -287,74 +296,107 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
     private func pingAndDiscoverDevice(at ip: String) {
         // Try to discover device via network scanner
-        guard let discovery = networkScanner.discoverDevice(at: ip) else {
-            return
-        }
+        do {
+            let discovery = try networkScanner.discoverDevice(at: ip)
+            let hostname = "Unknown-\(ip)"
 
-        let hostname = "Unknown-\(ip)"
-        Task { [weak self] in
-            guard let self else { return }
+            Task { [weak self] in
+                guard let self else { return }
 
-            // Check if we already have this device
-            if let existingDevice = await self.repository.findDeviceByIP(ip) {
-                // Update existing device with MAC if not present
-                if existingDevice.device.mac == nil {
-                    var updatedDevice = existingDevice.device
-                    updatedDevice.mac = discovery.mac
-                    updatedDevice.vendor = discovery.vendor
-                    await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
-                    await self.updatePublishedDevices()
-                    await self.applyClassification(for: existingDevice.key)
+                do {
+                    // Check if we already have this device
+                    if let existingDevice = await self.repository.findDeviceByIP(ip) {
+                        // Update existing device with MAC if not present
+                        if existingDevice.device.mac == nil {
+                            var updatedDevice = existingDevice.device
+                            updatedDevice.mac = discovery.mac
+                            updatedDevice.vendor = discovery.vendor
+                            await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
+                            await self.updatePublishedDevices()
+                            try await self.applyClassification(for: existingDevice.key)
+                        }
+                    } else {
+                        // Create new device
+                        let device = Device(hostname: hostname, ips: [ip], services: [], mac: discovery.mac, vendor: discovery.vendor)
+                        await self.repository.updateDevice(key: hostname, device: device)
+                        await self.updatePublishedDevices()
+                        try await self.applyClassification(for: hostname)
+                    }
+                } catch {
+                    self.loggingCoordinator.log("Device classification failed for \(hostname): \(error.localizedDescription)")
                 }
-            } else {
-                // Create new device
-                let device = Device(hostname: hostname, ips: [ip], services: [], mac: discovery.mac, vendor: discovery.vendor)
-                await self.repository.updateDevice(key: hostname, device: device)
-                await self.updatePublishedDevices()
-                await self.applyClassification(for: hostname)
             }
+            loggingCoordinator.log("Discovered device via ARP: \(ip) -> \(discovery.mac ?? "unknown")")
+        } catch {
+            loggingCoordinator.log("ARP discovery failed for \(ip): \(error.localizedDescription)")
         }
-        loggingCoordinator.log("Discovered device via ARP: \(ip) -> \(discovery.mac ?? "unknown")")
     }
 
     // MARK: - MAC/Vendor
     private func pingAndGetMAC(for ip: String, hostname: String) {
-        guard !ip.contains(":") else { return }
+        guard !ip.contains(":") else {
+            loggingCoordinator.log("Skipping MAC lookup for IPv6 address: \(ip)")
+            return
+        }
 
         // Try to get MAC address using network scanner
-        if let mac = networkScanner.getMAC(for: ip) {
-            Task { [weak self] in
-                guard let self else { return }
-                guard var device = await self.repository.getDevice(key: hostname) else { return }
-                device.mac = mac
-                device.vendor = networkScanner.getVendor(from: mac)
-                await self.repository.updateDevice(key: hostname, device: device)
-                await self.updatePublishedDevices()
-                await self.applyClassification(for: hostname)
+        do {
+            if let mac = try networkScanner.getMAC(for: ip) {
+                Task { [weak self] in
+                    guard let self else { return }
+                    do {
+                        guard var device = await self.repository.getDevice(key: hostname) else {
+                            self.loggingCoordinator.log("Device not found for MAC update: \(hostname)")
+                            return
+                        }
+                        device.mac = mac
+                        device.vendor = try self.networkScanner.getVendor(from: mac)
+                        await self.repository.updateDevice(key: hostname, device: device)
+                        await self.updatePublishedDevices()
+                        try await self.applyClassification(for: hostname)
+                    } catch {
+                        self.loggingCoordinator.log("MAC/vendor update failed for \(hostname): \(error.localizedDescription)")
+                    }
+                }
+                return
             }
-            return
+        } catch {
+            loggingCoordinator.log("MAC lookup failed for \(ip): \(error.localizedDescription)")
         }
 
         // If we couldn't get MAC on macOS, try iOS fallback
         #if !os(macOS)
         Task { [weak self] in
             guard let self else { return }
-            guard var device = await self.repository.getDevice(key: hostname) else { return }
-            device.mac = "Not available on iOS"
-            await self.repository.updateDevice(key: hostname, device: device)
-            await self.updatePublishedDevices()
-            await self.applyClassification(for: hostname)
+            do {
+                guard var device = await self.repository.getDevice(key: hostname) else {
+                    self.loggingCoordinator.log("Device not found for iOS MAC update: \(hostname)")
+                    return
+                }
+                device.mac = "Not available on iOS"
+                await self.repository.updateDevice(key: hostname, device: device)
+                await self.updatePublishedDevices()
+                try await self.applyClassification(for: hostname)
+            } catch {
+                self.loggingCoordinator.log("iOS MAC update failed for \(hostname): \(error.localizedDescription)")
+            }
         }
         #endif
     }
 
     // MARK: - Classification (delegated)
     func classifyDevice(hostname: String, services: Set<ServiceInfo>) async -> Classification {
-        await classificationService.classifyDevice(hostname: hostname, services: services)
+        do {
+            return try await classificationService.classifyDevice(hostname: hostname, services: services)
+        } catch {
+            loggingCoordinator.log("Classification failed for \(hostname): \(error.localizedDescription)")
+            // Return unknown classification as fallback
+            return Classification(type: nil, confidence: .unknown, reason: "Classification failed: \(error.localizedDescription)")
+        }
     }
 
-    internal func applyClassification(for key: String) async {
-        await classificationService.applyClassification(for: key)
+    internal func applyClassification(for key: String) async throws {
+        try await classificationService.applyClassification(for: key)
         await updatePublishedDevices()
     }
 

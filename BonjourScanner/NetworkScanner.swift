@@ -12,19 +12,17 @@ public class NetworkScanner {
     // MARK: - Subnet Scanning
 
     /// Scans the local subnet for devices using ARP
-    public func scanLocalSubnet() -> [String] {
-        guard let localIP = getLocalIP() else {
-            return []
-        }
-
-        let subnetIPs = calculateSubnetIPs(from: localIP)
-        return subnetIPs
+    public func scanLocalSubnet() throws -> [String] {
+        let localIP = try getLocalIP()
+        return try calculateSubnetIPs(from: localIP)
     }
 
     /// Gets the local IP address for the primary network interface
-    public func getLocalIP() -> String? {
+    public func getLocalIP() throws -> String {
         var ifaddr: UnsafeMutablePointer<ifaddrs>? = nil
-        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else {
+            throw BonjourScannerError.networkInterfaceNotFound
+        }
         defer { freeifaddrs(ifaddr) }
 
         for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
@@ -44,13 +42,15 @@ public class NetworkScanner {
                 return ip
             }
         }
-        return nil
+        throw BonjourScannerError.networkInterfaceNotFound
     }
 
     /// Calculates all IP addresses in the same subnet as the given IP
-    public func calculateSubnetIPs(from ip: String) -> [String] {
+    public func calculateSubnetIPs(from ip: String) throws -> [String] {
         let components = ip.split(separator: ".")
-        guard components.count == 4 else { return [] }
+        guard components.count == 4 else {
+            throw BonjourScannerError.subnetCalculationFailed(ip: ip)
+        }
 
         let baseIP = "\(components[0]).\(components[1]).\(components[2])."
         var ips: [String] = []
@@ -67,7 +67,7 @@ public class NetworkScanner {
     // MARK: - MAC Address Operations
 
     /// Attempts to discover a device at the given IP address via ARP
-    public func discoverDevice(at ip: String) -> (mac: String?, vendor: String?)? {
+    public func discoverDevice(at ip: String) throws -> (mac: String?, vendor: String?) {
         // Trigger ARP resolution
         #if os(macOS)
         triggerARPResolution(ip: ip)
@@ -77,20 +77,22 @@ public class NetworkScanner {
         Thread.sleep(forTimeInterval: 0.1)
 
         // Try to get MAC address
-        guard let mac = getMACFromARP(for: ip) else {
-            return nil
+        guard let mac = try getMACFromARP(for: ip) else {
+            throw BonjourScannerError.arpResolutionFailed(ip: ip)
         }
 
-        let vendor = getVendor(from: mac)
+        let vendor = try getVendor(from: mac)
         return (mac: mac, vendor: vendor)
     }
 
     /// Gets MAC address for an IP address, triggering ARP resolution if needed
-    public func getMAC(for ip: String) -> String? {
-        guard !ip.contains(":") else { return nil }
+    public func getMAC(for ip: String) throws -> String? {
+        guard !ip.contains(":") else {
+            throw BonjourScannerError.macLookupFailed(ip: ip)
+        }
 
         // First try to get existing ARP entry
-        if let mac = getMACFromARP(for: ip) {
+        if let mac = try getMACFromARP(for: ip) {
             return mac
         }
 
@@ -100,9 +102,9 @@ public class NetworkScanner {
 
         // Wait for ARP resolution and try again
         Thread.sleep(forTimeInterval: 2.0)
-        return getMACFromARP(for: ip)
+        return try getMACFromARP(for: ip)
         #else
-        return nil
+        throw BonjourScannerError.macLookupFailed(ip: ip)
         #endif
     }
 
@@ -132,32 +134,45 @@ public class NetworkScanner {
     #endif
 
     /// Gets MAC address from ARP table for the given IP
-    private func getMACFromARP(for ip: String) -> String? {
+    private func getMACFromARP(for ip: String) throws -> String? {
         #if os(macOS)
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/sbin/arp")
         proc.arguments = ["-n", ip]
         let pipe = Pipe()
         proc.standardOutput = pipe
-        try? proc.run()
-        proc.waitUntilExit()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        guard let out = String(data: data, encoding: .utf8) else { return nil }
-        return parseMAC(from: out)
+
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            guard let out = String(data: data, encoding: .utf8) else {
+                throw BonjourScannerError.arpCommandFailed(output: "Unable to read command output")
+            }
+            return try parseMAC(from: out)
+        } catch {
+            throw BonjourScannerError.arpCommandFailed(output: error.localizedDescription)
+        }
         #else
-        return nil
+        throw BonjourScannerError.macLookupFailed(ip: ip)
         #endif
     }
 
     /// Parses MAC address from arp command output
-    private func parseMAC(from output: String) -> String? {
+    private func parseMAC(from output: String) throws -> String? {
         guard !output.contains("incomplete") else { return nil }
-        guard let r = output.range(of: "at [0-9a-f:]{17}", options: .regularExpression) else { return nil }
+        guard let r = output.range(of: "at [0-9a-f:]{17}", options: .regularExpression) else {
+            throw BonjourScannerError.arpCommandFailed(output: output)
+        }
         return String(output[r]).replacingOccurrences(of: "at ", with: "")
     }
 
     /// Gets vendor information for a MAC address using OUI lookup
-    public func getVendor(from mac: String) -> String? {
-        ouiLoader.getVendor(for: mac)
+    public func getVendor(from mac: String) throws -> String? {
+        let vendor = ouiLoader.getVendor(for: mac)
+        if vendor == nil {
+            throw BonjourScannerError.vendorLookupFailed(mac: mac)
+        }
+        return vendor
     }
 }
