@@ -26,7 +26,7 @@ final class OUILoader {
                 if line.contains("Registry,Assignment,Organization Name") { continue }
 
                 // Parse CSV line with quoted fields
-                let parts = parseCSVLine(line)
+                let parts = parseCSVLine(String(line))
                 guard parts.count >= 3 else { continue }
 
                 // parts[0] = Registry (e.g., "MA-L")
@@ -49,25 +49,18 @@ final class OUILoader {
 
     /// Parse a CSV line with quoted fields
     private func parseCSVLine(_ line: String) -> [String] {
-        var result: [String] = []
-        var current = ""
-        var inQuotes = false
-
-        for char in line {
-            if char == "\"" {
-                inQuotes.toggle()
-            } else if char == "," && !inQuotes {
-                result.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
-                current = ""
-            } else {
-                current.append(char)
+        // Very simple CSV parser - split on commas and clean up quotes
+        let parts = line.split(separator: ",", omittingEmptySubsequences: false)
+        return parts.map { part in
+            var cleaned = String(part)
+            // Remove surrounding quotes if present
+            if cleaned.hasPrefix("\"") && cleaned.hasSuffix("\"") {
+                cleaned = String(cleaned.dropFirst().dropLast())
             }
+            // Replace double quotes with single quotes
+            cleaned = cleaned.replacingOccurrences(of: "\"\"", with: "\"")
+            return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-
-        // Add the last field
-        result.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
-
-        return result
     }
 
     /// Get vendor name for a given MAC address
