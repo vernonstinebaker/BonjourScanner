@@ -18,6 +18,7 @@ Self-contained execution plan. After each discrete step: implement → build (no
 | Bootstrap (pre-refactor) | earlier | Monolithic BonjourScanner handled all responsibilities. |
 | Step 1 | 2025-09-10 | Added NetworkInfoService; interface priority (Wi‑Fi en0 > other en* > eth* > others); removed stale nested ServiceInfo references; build cleaned. |
 | Step 2 | 2025-09-10 | Added Pause / Resume / Refresh UI controls (ContentView) wired to scanner; decoupled from lifecycle; build verified. |
+| Step 3 | 2025-09-11 | Removed multicast entitlement to fix build issues; cleaned up SSID debugging from UI; fixed button colors; deleted unnecessary files. |
 
 ## 3. Current Sprint (Steps 1–4)
 | Step | Goal | Status | Acceptance Criteria |
@@ -25,7 +26,43 @@ Self-contained execution plan. After each discrete step: implement → build (no
 | 1 | Interface selection heuristic | DONE | Correct prioritized IPv4 chosen; clean build. |
 | 2 | Pause / Resume / Refresh controls | DONE | Buttons toggle state; refresh restarts only when not paused. |
 | 3 | Finalize separation + baseline tests | DONE | Classifier centralized; formatter authoritative; unit tests pass. |
-| 4 | Maintain living roadmap | ACTIVE | Updated after each step. |
+| 4 | Maintain living roadmap | DONE | Updated after each step. |
+
+## 3.5 Deferred Issues (To Revisit Later)
+| Issue | Status | Notes |
+|-------|--------|-------|
+| Multicast Entitlement | DEFERRED | Requires Apple's special approval (pending). App works without it on macOS, fails on iOS. |
+| SSID Retrieval | DEFERRED | CoreWLAN works on macOS but fails for hidden networks. iOS requires location permissions. Not critical for core functionality. |
+| Single Responsibility Principle | IDENTIFIED | BonjourScanner.swift has 9+ responsibilities. Needs refactoring into separate components. |
+
+## 3.6 What's Next on the Roadmap
+
+### Immediate Priority: Architecture Refactoring
+**Goal:** Fix Single Responsibility Principle violations in BonjourScanner.swift
+
+**Tasks:**
+1. **Extract Device Models** - Move Device, DeviceTypeConfidence, Classification to `Device.swift`
+2. **Create NetworkScanner** - Extract ARP scanning, MAC lookup, subnet operations
+3. **Simplify BonjourScanner** - Focus only on discovery orchestration
+4. **Update Dependencies** - Ensure clean separation between components
+
+**Benefits:**
+- Better maintainability and testability
+- Clear separation of concerns
+- Easier to extend individual components
+- Reduced complexity in main scanner class
+
+### Medium-term Goals
+1. **Enhanced Error Handling** - Better user feedback for network issues
+2. **Performance Optimization** - Reduce UI blocking operations
+3. **Offline Mode** - Better snapshot loading and stale data indicators
+4. **Export Features** - JSON/CSV export with metadata
+
+### Long-term Vision
+1. **Cross-platform Compatibility** - Full iOS support with multicast entitlement
+2. **Advanced Classification** - ML-enhanced device recognition
+3. **Plugin Architecture** - Extensible service type support
+4. **Network Monitoring** - Real-time network health indicators
 
 ## 4. Step 3 Detailed Tasks
 ### 3.a DeviceClassifier Integration
@@ -153,16 +190,34 @@ Continuous | Fast subset (future CI) | Every commit
 | Premature ML scope creep | Delayed core stability | Gate with explicit milestone & ROI. |
 
 ## 11. File Ownership (Current)
-File | Role
------|-----
-BonjourScanner.swift | Discovery orchestration + aggregation
-ServiceInfo.swift | Immutable service model
-ServiceNameFormatter.swift | Pure naming logic
-DeviceClassifier.swift | Classification heuristics
-NetworkInfoService.swift | SSID + primary IP selection
-ContentView.swift | UI (logic to move to view models)
-ROADMAP.md | Planning / tracking
-AGENTS.md | Build/test commands + code style guidelines
+File | Role | SRP Status
+-----|-----|-----------
+BonjourScanner.swift | Discovery orchestration + aggregation | ⚠️ **VIOLATION** - 9+ responsibilities
+ServiceInfo.swift | Immutable service model | ✅ Good
+ServiceNameFormatter.swift | Pure naming logic | ✅ Good
+DeviceClassifier.swift | Classification heuristics | ✅ Good
+NetworkInfoService.swift | SSID + primary IP selection | ✅ Good
+ContentView.swift | UI (logic to move to view models) | ✅ Good
+ROADMAP.md | Planning / tracking | ✅ Good
+AGENTS.md | Build/test commands + code style guidelines | ✅ Good
+
+### BonjourScanner.swift SRP Analysis
+**Current Responsibilities (VIOLATION):**
+1. **Device Model Definition** - Device struct, DeviceTypeConfidence enum, Classification struct
+2. **Bonjour Service Discovery** - Managing NetServiceBrowser instances, service resolution
+3. **Device Management** - CRUD operations for devices via repository
+4. **Network Operations** - ARP scanning, subnet scanning, IP address detection
+5. **MAC/Vendor Lookup** - Getting MAC addresses from ARP, vendor lookup from OUI
+6. **Device Classification** - Classification logic and confidence mapping
+7. **Persistence** - Snapshot save/load operations
+8. **Logging** - Internal logging functionality
+9. **Service Display** - Getting display names for services
+
+**Recommended Refactoring:**
+- Move Device models to `Device.swift`
+- Extract ARP/MAC operations to `NetworkScanner.swift`
+- Move classification logic to use DeviceClassifier more directly
+- Simplify BonjourScanner to focus only on discovery orchestration
 
 ## 11.5 AGENTS.md Purpose
 AGENTS.md serves as a reference for coding agents (such as opencode) that may work on this repository. It contains:
@@ -189,14 +244,15 @@ This file ensures consistency across different development sessions and provides
 ## 13. Open Action Items
 Priority | Action | Status
 ---------|--------|-------
-P0 | Create AGENTS.md with build/test commands and style guidelines | Done
-P0 | Merge ROADMAP2.md into ROADMAP.md and remove backup | Done
-P1 | Step 3: Centralize classifier (remove legacy) | Done
-P1 | Step 3: Add baseline tests (formatter + classifier) | Done
-P1 | Step 3: Enforce ServiceNameFormatter usage | Done
-P2 | Remove dead classifyDevice branches | Done
-P2 | Draft DeviceRepository design (actor vs queue) | Pending
-P3 | SnapshotStore schema sketch | Pending
+P0 | Create AGENTS.md with build/test commands and style guidelines | ✅ Done
+P0 | Merge ROADMAP2.md into ROADMAP.md and remove backup | ✅ Done
+P1 | Step 3: Centralize classifier (remove legacy) | ✅ Done
+P1 | Step 3: Add baseline tests (formatter + classifier) | ✅ Done
+P1 | Step 3: Enforce ServiceNameFormatter usage | ✅ Done
+P1 | **BonjourScanner.swift SRP Refactoring** | 🔄 **HIGH PRIORITY**
+P2 | Remove dead classifyDevice branches | ✅ Done
+P2 | Draft DeviceRepository design (actor vs queue) | ✅ Done
+P3 | SnapshotStore schema sketch | ✅ Done
 
 ## 14. Glossary
 Term | Definition
@@ -217,14 +273,16 @@ Added network metadata display, manual scan controls (pause/resume/refresh), str
 ## 17. Protocol Compliance
 - Step 1: Complete & committed
 - Step 2: Complete & recorded here
+- Step 3: Complete & committed - removed multicast entitlement, cleaned SSID debugging, fixed button colors
 - AGENTS.md: Created with build/test commands and style guidelines
 - ROADMAP2.md: Merged into ROADMAP.md and removed
-- Step 3: Completed - centralized classifier, enforced ServiceNameFormatter, added comprehensive unit tests
 - Step 4: Completed - extracted DeviceRepository (actor-based), added LoggingService with ring buffer, implemented SnapshotStore for persistence, created view models for UI separation
 - Code formatting: Fixed 19 warnings in BonjourScanner.swift by properly formatting long lines, adding consistent spacing, and breaking up complex expressions
 - Swift 6 compatibility: Resolved 4 actor isolation warnings in SnapshotStore by removing actor and using data transfer objects
 - Phase A: Completed - Core Decomposition with OUILoader, DeviceRepository integration, LoggingService integration, and SnapshotStore integration
 - Phase B: Completed - View Models with enhanced DevicesViewModel (search/filter/sort), DeviceDetailViewModel (service grouping, icon logic), and full UI integration
+- **Architecture Analysis**: Identified Single Responsibility Principle violations in BonjourScanner.swift (9+ responsibilities)
+- **Deferred Issues**: Documented multicast entitlement and SSID retrieval issues for future resolution
 
 ---
 Append future milestone notes below with date + summary.
