@@ -25,14 +25,15 @@ final class OUILoader {
                 // Skip header line
                 if line.contains("Registry,Assignment,Organization Name") { continue }
 
-                let parts = line.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: true)
+                // Parse CSV line with quoted fields
+                let parts = parseCSVLine(line)
                 guard parts.count >= 3 else { continue }
 
                 // parts[0] = Registry (e.g., "MA-L")
                 // parts[1] = Assignment (e.g., "286FB9") - this is the OUI we want
                 // parts[2] = Organization Name
-                let oui = parts[1].replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                let vendor = parts[2].replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let oui = parts[1].uppercased() // OUI should be uppercase
+                let vendor = parts[2]
                 tempDict[oui] = vendor
             }
 
@@ -46,11 +47,35 @@ final class OUILoader {
         }
     }
 
+    /// Parse a CSV line with quoted fields
+    private func parseCSVLine(_ line: String) -> [String] {
+        var result: [String] = []
+        var current = ""
+        var inQuotes = false
+
+        for char in line {
+            if char == "\"" {
+                inQuotes.toggle()
+            } else if char == "," && !inQuotes {
+                result.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
+                current = ""
+            } else {
+                current.append(char)
+            }
+        }
+
+        // Add the last field
+        result.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
+
+        return result
+    }
+
     /// Get vendor name for a given MAC address
     /// - Parameter mac: MAC address string
     /// - Returns: Vendor name if found, nil otherwise
     func getVendor(for mac: String) -> String? {
-        let oui = mac.prefix(8).replacingOccurrences(of: ":", with: "").lowercased()
+        // OUI is first 6 characters, uppercase, no colons
+        let oui = mac.prefix(6).replacingOccurrences(of: ":", with: "").uppercased()
         let vendor = queue.sync {
             ouiDict[oui]
         }
