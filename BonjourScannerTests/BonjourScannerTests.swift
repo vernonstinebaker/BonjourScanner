@@ -13,6 +13,7 @@ struct BonjourScannerTests {
 
     // MARK: - ServiceNameFormatter Tests
 
+    @MainActor
     @Test func testServiceNameFormatterStandardPorts() {
         // Test standard ports return service name without port
         #expect(ServiceNameFormatter.displayName(port: 80, type: "_http._tcp", instanceName: "Web Server") == "HTTP")
@@ -26,6 +27,7 @@ struct BonjourScannerTests {
         #expect(ServiceNameFormatter.displayName(port: 53, type: "_dns._udp", instanceName: "DNS Server") == "DNS")
     }
 
+    @MainActor
     @Test func testServiceNameFormatterAlternatePorts() {
         // Test alternate ports include port number
         #expect(ServiceNameFormatter.displayName(port: 8080, type: "_http._tcp", instanceName: "Web Server") == "HTTP :8080")
@@ -38,6 +40,7 @@ struct BonjourScannerTests {
         #expect(ServiceNameFormatter.displayName(port: 8023, type: "_telnet._tcp", instanceName: "Telnet Server") == "Telnet :8023")
     }
 
+    @MainActor
     @Test func testServiceNameFormatterSpecialServices() {
         // Test services without standard ports
         #expect(ServiceNameFormatter.displayName(port: 7000, type: "_airplay._tcp", instanceName: "AirPlay") == "AirPlay")
@@ -50,12 +53,14 @@ struct BonjourScannerTests {
         #expect(ServiceNameFormatter.displayName(port: 80, type: "_sonos._tcp", instanceName: "Sonos") == "Sonos")
     }
 
+    @MainActor
     @Test func testServiceNameFormatterFallback() {
         // Test unknown services fall back to port-only format
         #expect(ServiceNameFormatter.displayName(port: 9999, type: "_unknown._tcp", instanceName: "Unknown") == ":9999")
         #expect(ServiceNameFormatter.displayName(port: 9998, type: "_custom._tcp", instanceName: "Custom") == ":9998")
     }
 
+    @MainActor
     @Test func testServiceNameFormatterPortLookup() {
         // Test well-known ports from lookup table
         #expect(ServiceNameFormatter.displayName(port: 993, type: "_custom._tcp", instanceName: "IMAPS") == "IMAPS")
@@ -181,8 +186,9 @@ struct BonjourScannerTests {
         }
     }
 
+    @MainActor
     @Test func testNetworkScannerIncompleteARP() {
-        let scanner = NetworkScanner()
+        let _ = NetworkScanner()
 
         // Test parsing when ARP entry is incomplete
         let arpOutput = "? (192.168.1.100) -- no entry"
@@ -194,8 +200,9 @@ struct BonjourScannerTests {
         #expect(arpOutput.contains("incomplete") || arpOutput.contains("no entry"))
     }
 
+    @MainActor
     @Test func testNetworkScannerValidARP() {
-        let scanner = NetworkScanner()
+        let _ = NetworkScanner()
 
         // Test parsing valid ARP output
         let arpOutput = "? (192.168.1.1) at 48:12:8f:9c:89:c1 on en1 ifscope [ethernet]"
@@ -210,6 +217,7 @@ struct BonjourScannerTests {
         }
     }
 
+    @MainActor
     @Test func testBonjourScannerServiceDisplayName() {
         let scanner = BonjourScanner()
 
@@ -259,6 +267,7 @@ struct BonjourScannerTests {
         #expect(updatedDevice?.classificationReason?.contains("Hostname contains homepod") == true)
     }
 
+    @MainActor
     @Test func testBonjourScannerFallbackBrowsers() {
         let scanner = BonjourScanner()
 
@@ -271,6 +280,7 @@ struct BonjourScannerTests {
         #expect(scanner.fallbackStarted == true)
     }
 
+    @MainActor
     @Test func testBonjourScannerPauseResume() {
         let scanner = BonjourScanner()
 
@@ -831,6 +841,7 @@ struct BonjourScannerTests {
 
     // MARK: - OUILoader Tests
 
+    @MainActor
     @Test func testOUILoaderCSVParser() {
         let loader = OUILoader()
 
@@ -853,6 +864,7 @@ struct BonjourScannerTests {
         #expect(quotedParts[3] == "No.388 Ning Qiao Road,Jin Qiao Pudong Shanghai Shanghai   CN 201206 ")
     }
 
+    @MainActor
     @Test func testOUILoaderVendorLookup() {
         let loader = OUILoader()
 
@@ -863,6 +875,7 @@ struct BonjourScannerTests {
         #expect(vendor == nil || vendor is String)
     }
 
+    @MainActor
     @Test func testOUILoaderDatabaseLoad() {
         let loader = OUILoader()
 
@@ -877,6 +890,7 @@ struct BonjourScannerTests {
 
     // MARK: - MAC Address Display Tests
 
+    @MainActor
     @Test func testNetworkScannerDiscoverDeviceWithUnknownVendor() {
         let scanner = NetworkScanner()
 
@@ -891,6 +905,7 @@ struct BonjourScannerTests {
         }
     }
 
+    @MainActor
     @Test func testNetworkScannerGetVendorWithUnknownOUI() {
         let scanner = NetworkScanner()
 
@@ -899,6 +914,7 @@ struct BonjourScannerTests {
         #expect(vendor == nil) // Should return nil for unknown OUI, not throw
     }
 
+    @MainActor
     @Test func testNetworkScannerGetVendorWithKnownOUI() {
         let scanner = NetworkScanner()
 
@@ -934,6 +950,7 @@ struct BonjourScannerTests {
         #expect(retrievedDevice?.vendor == nil)
     }
 
+    @MainActor
     @Test func testNetworkScannerPublicInterface() {
         let scanner = NetworkScanner()
 

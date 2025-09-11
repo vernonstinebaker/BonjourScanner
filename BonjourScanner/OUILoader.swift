@@ -113,8 +113,8 @@ final class OUILoader {
     func getVendor(for mac: String) -> String? {
         // OUI is first 6 characters of MAC with colons removed, then uppercase
         let oui = mac.replacingOccurrences(of: ":", with: "").prefix(6).uppercased()
-        let (vendor, totalCount) = queue.sync {
-            (ouiDict[oui], ouiDict.count)
+        let (vendor, totalCount) = queue.sync { () -> (String?, Int) in
+            return (ouiDict[oui], ouiDict.count)
         }
         print("DEBUG: OUI lookup - MAC: '\(mac)' -> OUI: '\(oui)' -> Vendor: '\(vendor ?? "NOT FOUND")' (Total OUIs loaded: \(totalCount))")
         return vendor
@@ -122,15 +122,15 @@ final class OUILoader {
 
     /// Check if the OUI database has been loaded
     var isLoaded: Bool {
-        queue.sync {
-            !ouiDict.isEmpty
+        queue.sync { () -> Bool in
+            return !ouiDict.isEmpty
         }
     }
 
     /// Get the number of OUI entries loaded
     var count: Int {
-        queue.sync {
-            ouiDict.count
+        queue.sync { () -> Int in
+            return ouiDict.count
         }
     }
 }
