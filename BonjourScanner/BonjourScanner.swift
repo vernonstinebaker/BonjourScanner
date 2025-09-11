@@ -2,9 +2,9 @@ import Foundation
 import Combine
 
 class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, ObservableObject {
-    private let repository = DeviceRepository.Repository()
-    private let logger = LoggingService.Logger(maxSize: 400)
-    private let networkScanner = NetworkScanner()
+    private let repository: DeviceRepository.Repository
+    private let logger: LoggingService.Logger
+    private let networkScanner: NetworkScanner
     private var classificationService: DeviceClassificationService
     private let persistenceService: PersistenceService
     private var loggingCoordinator: LoggingCoordinator!
@@ -89,7 +89,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
         /// Creates a logging coordinator
         static func createLoggingCoordinator(logger: LoggingService.Logger, updateHandler: @escaping ([String]) -> Void) -> LoggingCoordinator {
-            LoggingCoordinator(logger: logger, updateHandler: updateHandler)
+            LoggingCoordinator(logger: logger, debugLogUpdateHandler: updateHandler)
         }
 
         /// Creates a snapshot store
@@ -126,9 +126,11 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             if !scanner.arpScanPerformed {
                 scanner.loggingCoordinator.log("Starting ARP subnet scanning to discover device MAC addresses")
                 scanner.arpScanPerformed = true
-                scanner.networkQueue.asyncAfter(deadline: .now() + 1) { [weak scanner] in
-                    scanner?.scanLocalSubnet()
-                }
+                 scanner.networkQueue.asyncAfter(deadline: .now() + 1) { [weak scanner] in
+                     Task { @MainActor in
+                         scanner?.scanLocalSubnet()
+                     }
+                 }
             }
 
             try await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
@@ -274,7 +276,9 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         // Start periodic saves
         offlineSaveTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
             // Save every 5 minutes
-            self?.saveOfflineData()
+            Task { @MainActor in
+                self?.saveOfflineData()
+            }
         }
     }
 
@@ -393,7 +397,9 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             loggingCoordinator.log("Bonjour search failed with VPN active, triggering ARP scanning")
             arpScanPerformed = true
             DispatchQueue.global().async { [weak self] in
-                self?.scanLocalSubnet()
+                Task { @MainActor in
+                    self?.scanLocalSubnet()
+                }
             }
         }
     }
@@ -448,25 +454,33 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             }
         }
 
-        var model: String? = nil
+        // Make arrays immutable for concurrency safety
+        let finalIpv4 = ipv4
+        let finalIpv6 = ipv6
+
+        let model: String?
         if let txt = service.txtRecordData() {
             let dict = NetService.dictionary(fromTXTRecord: txt)
             if let md = dict["model"], let s = String(data: md, encoding: .utf8), !s.isEmpty {
                 model = s
             } else if let dm = dict["deviceModel"], let s2 = String(data: dm, encoding: .utf8), !s2.isEmpty {
                 model = s2
+            } else {
+                model = nil
             }
+        } else {
+            model = nil
         }
 
          // Determine device key with improved logic to prevent splitting services
-         var deviceKey: String
+         let deviceKey: String
          if host != "Unknown" {
              deviceKey = host
              loggingCoordinator.log("DEBUG: Using hostname as device key: '\(deviceKey)'")
          } else {
              // For unknown hostnames, use the best network IP as key to avoid localhost
-             let allIPs = Set(ipv4 + ipv6)
-             deviceKey = selectBestNetworkIP(from: allIPs) ?? ipv4.first ?? ipv6.first ?? host
+             let allIPs = Set(finalIpv4 + finalIpv6)
+             deviceKey = selectBestNetworkIP(from: allIPs) ?? finalIpv4.first ?? finalIpv6.first ?? host
              loggingCoordinator.log("DEBUG: Using best network IP as device key for unknown hostname: '\(deviceKey)' (from IPs: \(allIPs))")
          }
 
@@ -480,23 +494,20 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
               ipv4.first ?? ipv6.first
           ].compactMap { $0 }
 
-          // Special logging for local device
-          if host.contains("vdsMini") {
-              loggingCoordinator.log("DEBUG: LOCAL DEVICE - pingedHosts contains: \(pingedHosts)")
-              loggingCoordinator.log("DEBUG: LOCAL DEVICE - allIPs: \(allIPs)")
-              loggingCoordinator.log("DEBUG: LOCAL DEVICE - candidateTargets: \(candidateTargets)")
-          }
+           // Special logging for local device (reduced frequency)
+           if host.contains("vdsMini") && pingedHosts.isEmpty {
+               loggingCoordinator.log("DEBUG: LOCAL DEVICE - Initial ping targets: \(candidateTargets)")
+           }
 
           let pingTargets = candidateTargets.filter { !pingedHosts.contains($0) }
 
-          // Log filtering for debugging
-          for target in candidateTargets {
-              if pingedHosts.contains(target) {
-                  loggingCoordinator.log("DEBUG: Skipping already pinged IP: \(target)")
-              } else {
-                  loggingCoordinator.log("DEBUG: Will ping new IP: \(target)")
-              }
-          }
+           // Reduced logging for ping filtering (only log if multiple targets)
+           if candidateTargets.count > 1 {
+               let newTargets = candidateTargets.filter { !pingedHosts.contains($0) }
+               if !newTargets.isEmpty {
+                   loggingCoordinator.log("DEBUG: Pinging \(newTargets.count) new IPs from \(candidateTargets.count) candidates")
+               }
+           }
 
           // Mark IPs as pinged immediately to prevent duplicate pings
           pingTargets.forEach { pingedHosts.insert($0) }
@@ -505,56 +516,68 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
          processingQueue.async { [weak self] in
              guard let self else { return }
 
-             // Capture values to avoid Swift 6 concurrency issues
-             let capturedDeviceKey = deviceKey
-             let capturedHost = host
-             let capturedIpv4 = ipv4
-             let capturedIpv6 = ipv6
-             let capturedModel = model
+              // Capture values to avoid Swift 6 concurrency issues
+              let capturedDeviceKey = deviceKey
+              let capturedHost = host
+              let capturedIpv4 = finalIpv4
+              let capturedIpv6 = finalIpv6
+              let capturedModel = model
              let capturedServiceInfo = serviceInfo
              let capturedPingTargets = pingTargets
 
-             Task {
-                 // Re-evaluate device key with async repository access
-                 var actualDeviceKey = capturedDeviceKey
-                 if capturedHost == "Unknown", let primaryIP = capturedIpv4.first ?? capturedIpv6.first {
-                     if let existingDevice = await self.repository.findDeviceByIP(primaryIP),
-                        existingDevice.device.hostname != "Unknown" {
-                         // Use existing device's key if it has a proper hostname
-                         actualDeviceKey = existingDevice.key
-                     }
-                 }
+              Task {
+                  // Re-evaluate device key with async repository access
+                  let actualDeviceKey: String
+                  if capturedHost == "Unknown", let primaryIP = capturedIpv4.first ?? capturedIpv6.first {
+                      if let existingDevice = await self.repository.findDeviceByIP(primaryIP),
+                         existingDevice.device.hostname != "Unknown" {
+                          // Use existing device's key if it has a proper hostname
+                          actualDeviceKey = existingDevice.key
+                      } else {
+                          actualDeviceKey = capturedDeviceKey
+                      }
+                  } else {
+                      actualDeviceKey = capturedDeviceKey
+                  }
 
-                      await Task { @MainActor in
-                          let existing = await self.repository.getDevice(key: actualDeviceKey)
-                          var device = existing ?? Device(hostname: capturedHost, ips: Set(capturedIpv4 + capturedIpv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: capturedModel)
+                       let existing = await self.repository.getDevice(key: actualDeviceKey)
 
-                          await self.loggingCoordinator.log("DEBUG: Storing device - key='\(actualDeviceKey)', hostname='\(capturedHost)', IPs=\(Set(capturedIpv4 + capturedIpv6)), existing=\(existing != nil)")
+                        let device = await MainActor.run {
+                            var device = existing ?? Device(hostname: capturedHost, ips: Set(capturedIpv4 + capturedIpv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: capturedModel)
 
-                          if let m = capturedModel, device.modelHint == nil {
-                              device.modelHint = m
-                          }
-                          device.ips.formUnion(capturedIpv4 + capturedIpv6)
-                          device.services.insert(capturedServiceInfo)
+                            if let m = capturedModel, device.modelHint == nil {
+                                device.modelHint = m
+                            }
+                            device.ips.formUnion(capturedIpv4 + capturedIpv6)
+                            device.services.insert(capturedServiceInfo)
 
-                          await self.repository.updateDevice(key: actualDeviceKey, device: device)
-                          await self.loggingCoordinator.log("DEBUG: Device stored successfully - key='\(actualDeviceKey)', final IPs=\(device.ips)")
-                      }.value
+                            // Only log device storage for new devices or significant changes
+                            if existing == nil {
+                                self.loggingCoordinator.log("DEBUG: New device discovered - key='\(actualDeviceKey)', IPs=\(device.ips)")
+                            }
+
+                            return device
+                        }
+
+                       await self.repository.updateDevice(key: actualDeviceKey, device: device)
 
                  // Performance optimization: batch UI updates instead of immediate updates
                  await self.scheduleUIUpdate()
 
-                  // Now that device is stored, trigger MAC lookup for the ping targets
-                  for targetIP in capturedPingTargets where Set(capturedIpv4 + capturedIpv6).contains(targetIP) {
-                      await self.loggingCoordinator.log("DEBUG: Triggering MAC lookup for IP='\(targetIP)' with device key='\(actualDeviceKey)'")
-                      // Special logging for local device
-                      if actualDeviceKey.contains("vdsMini") || targetIP == "192.168.1.29" {
-                          await self.loggingCoordinator.log("DEBUG: LOCAL DEVICE - Triggering MAC lookup for local IP='\(targetIP)' key='\(actualDeviceKey)'")
-                      }
-                      self.networkQueue.async { [weak self] in
-                          self?.pingAndGetMAC(for: targetIP, hostname: actualDeviceKey)
-                      }
-                  }
+                   // Now that device is stored, trigger MAC lookup for the ping targets
+                   for targetIP in capturedPingTargets where Set(capturedIpv4 + capturedIpv6).contains(targetIP) {
+                         // Reduced MAC lookup logging - only for local device or first lookup
+                         if actualDeviceKey.contains("vdsMini") || targetIP == "192.168.1.29" || capturedPingTargets.count == 1 {
+                             Task { @MainActor in
+                                 self.loggingCoordinator.log("DEBUG: MAC lookup for IP='\(targetIP)' device='\(actualDeviceKey)'")
+                             }
+                         }
+                        self.networkQueue.async { [weak self] in
+                            Task { @MainActor in
+                                self?.pingAndGetMAC(for: targetIP, hostname: actualDeviceKey)
+                            }
+                        }
+                   }
 
                  // Performance optimization: defer classification to avoid blocking
                  let capturedActualDeviceKey = actualDeviceKey
@@ -579,14 +602,24 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private func scanLocalSubnet() {
         do {
             let subnetIPs = try networkScanner.scanLocalSubnet()
-            loggingCoordinator.log("ARP scanning subnet with \(subnetIPs.count) IPs")
+             loggingCoordinator.log("ARP scanning subnet with \(subnetIPs.count) IPs")
 
-             for ip in subnetIPs {
-                 loggingCoordinator.log("DEBUG: Triggering ARP discovery for subnet IP='\(ip)'")
-                 DispatchQueue.global().async { [weak self] in
-                     self?.pingAndDiscoverDevice(at: ip)
-                 }
-             }
+              // Process IPs in batches to avoid overwhelming the system
+              let batchSize = 10
+              for batchStart in stride(from: 0, to: subnetIPs.count, by: batchSize) {
+                  let batchEnd = min(batchStart + batchSize, subnetIPs.count)
+                  let batch = Array(subnetIPs[batchStart..<batchEnd])
+
+                   DispatchQueue.global().asyncAfter(deadline: .now() + Double(batchStart / batchSize) * 0.1) { [weak self] in
+                       guard let self = self else { return }
+                       for ip in batch {
+                           // Wrap in Task with @MainActor since pingAndDiscoverDevice contains MainActor-isolated code
+                           Task { @MainActor in
+                               self.pingAndDiscoverDevice(at: ip)
+                           }
+                       }
+                   }
+              }
         } catch {
             loggingCoordinator.log("ARP subnet scanning failed: \(error.localizedDescription)")
             DispatchQueue.main.async { [weak self] in
@@ -603,15 +636,13 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
 
 
-     private func pingAndDiscoverDevice(at ip: String) {
-         loggingCoordinator.log("DEBUG: Starting ARP discovery for IP='\(ip)'")
+      private func pingAndDiscoverDevice(at ip: String) {
+          // Reduced logging - only log successful discoveries or errors
+          let hostname = "Unknown-\(ip)"
 
-         // Try to discover device via network scanner
-         do {
-             let discovery = try networkScanner.discoverDevice(at: ip)
-             let hostname = "Unknown-\(ip)"
-
-             loggingCoordinator.log("DEBUG: ARP discovery successful for IP='\(ip)': MAC='\(discovery.mac ?? "nil")', Vendor='\(discovery.vendor ?? "nil")'")
+          // Try to discover device via network scanner
+          do {
+              let discovery = try networkScanner.discoverDevice(at: ip)
 
              Task { [weak self] in
                  guard let self else {
@@ -619,33 +650,30 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                      return
                  }
 
-                 do {
-                     // Check if we already have this device
-                     if let existingDevice = await self.repository.findDeviceByIP(ip) {
-                         loggingCoordinator.log("DEBUG: Found existing device by IP '\(ip)': key='\(existingDevice.key)', current MAC='\(existingDevice.device.mac ?? "nil")'")
+                  do {
+                      // Check if we already have this device
+                      if let existingDevice = await self.repository.findDeviceByIP(ip) {
+                          // Update existing device with MAC if not present
+                          if existingDevice.device.mac == nil {
+                              var updatedDevice = existingDevice.device
+                              updatedDevice.mac = discovery.mac
+                              updatedDevice.vendor = discovery.vendor
+                              await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
+                              await self.updatePublishedDevices()
+                              try await self.applyClassification(for: existingDevice.key)
+                          }
+                      } else {
+                          // Create new device
+                          let device = Device(hostname: hostname, ips: [ip], services: [], mac: discovery.mac, vendor: discovery.vendor)
+                          await self.repository.updateDevice(key: hostname, device: device)
+                          await self.updatePublishedDevices()
+                          try await self.applyClassification(for: hostname)
 
-                         // Update existing device with MAC if not present
-                         if existingDevice.device.mac == nil {
-                             var updatedDevice = existingDevice.device
-                             updatedDevice.mac = discovery.mac
-                             updatedDevice.vendor = discovery.vendor
-                             loggingCoordinator.log("DEBUG: Updating existing device '\(existingDevice.key)' with MAC '\(discovery.mac ?? "nil")' and vendor '\(discovery.vendor ?? "nil")'")
-                             await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
-                             await self.updatePublishedDevices()
-                             try await self.applyClassification(for: existingDevice.key)
-                             loggingCoordinator.log("DEBUG: Successfully updated existing device '\(existingDevice.key)' via ARP")
-                         } else {
-                             loggingCoordinator.log("DEBUG: Existing device '\(existingDevice.key)' already has MAC '\(existingDevice.device.mac ?? "nil")', skipping update")
-                         }
-                     } else {
-                         loggingCoordinator.log("DEBUG: No existing device found for IP '\(ip)', creating new device with hostname='\(hostname)'")
-                         // Create new device
-                         let device = Device(hostname: hostname, ips: [ip], services: [], mac: discovery.mac, vendor: discovery.vendor)
-                         await self.repository.updateDevice(key: hostname, device: device)
-                         await self.updatePublishedDevices()
-                         try await self.applyClassification(for: hostname)
-                         loggingCoordinator.log("DEBUG: Created new device '\(hostname)' via ARP discovery")
-                     }
+                          // Only log new device creation for local network or significant discoveries
+                          if ip.hasPrefix("192.168.") || ip.hasPrefix("10.") {
+                              loggingCoordinator.log("DEBUG: New device discovered via ARP: '\(hostname)' at '\(ip)'")
+                          }
+                      }
                  } catch {
                      self.loggingCoordinator.log("DEBUG: Device classification failed for hostname='\(hostname)': \(error.localizedDescription)")
                  }
@@ -682,11 +710,10 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
               return
           }
 
-          loggingCoordinator.log("DEBUG: Starting MAC lookup for hostname='\(hostname)' at IP='\(ip)'")
-          // Special logging for local device
-          if hostname.contains("vdsMini") || ip == "192.168.1.29" {
-              loggingCoordinator.log("DEBUG: LOCAL DEVICE - Starting MAC lookup for hostname='\(hostname)' at IP='\(ip)'")
-          }
+           // Reduced MAC lookup logging - only for local device
+           if hostname.contains("vdsMini") || ip == "192.168.1.29" {
+               loggingCoordinator.log("DEBUG: MAC lookup for local device '\(hostname)' at IP='\(ip)'")
+           }
 
           // Try to get MAC address using network scanner
           do {
@@ -698,52 +725,42 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                           return
                       }
 
-                      loggingCoordinator.log("DEBUG: Starting device lookup for MAC update - hostname='\(hostname)', IP='\(ip)', MAC='\(mac)'")
+                       // Try to find the device by hostname first, then by IP if that fails
+                       var deviceKey = hostname
+                       var device = await self.repository.getDevice(key: deviceKey)
 
-                      // Try to find the device by hostname first, then by IP if that fails
-                      var deviceKey = hostname
-                      var device = await self.repository.getDevice(key: deviceKey)
+                       if device == nil {
+                           // If not found by hostname, try to find by IP
+                           if let existingDevice = await self.repository.findDeviceByIP(ip) {
+                               deviceKey = existingDevice.key
+                               device = existingDevice.device
+                           }
+                       }
 
-                      loggingCoordinator.log("DEBUG: Device lookup by hostname '\(hostname)': \(device != nil ? "FOUND" : "NOT FOUND")")
+                       guard var device = device else {
+                           // Only log if this is a local device or first attempt
+                           if hostname.contains("vdsMini") || ip == "192.168.1.29" {
+                               loggingCoordinator.log("DEBUG: Device not found for MAC update: '\(hostname)' at '\(ip)'")
+                           }
+                           return
+                       }
 
-                      if device == nil {
-                          // If not found by hostname, try to find by IP
-                          if let existingDevice = await self.repository.findDeviceByIP(ip) {
-                              deviceKey = existingDevice.key
-                              device = existingDevice.device
-                              loggingCoordinator.log("DEBUG: Found device by IP lookup: key='\(deviceKey)' (was '\(hostname)')")
-                          } else {
-                              loggingCoordinator.log("DEBUG: Device not found by IP '\(ip)' either")
-                          }
-                      }
+                       // Set MAC and vendor
+                       device.mac = mac
+                       do {
+                           device.vendor = try self.networkScanner.getVendor(from: mac)
+                       } catch {
+                           device.vendor = nil
+                       }
 
-                      guard var device = device else {
-                          loggingCoordinator.log("DEBUG: Device not found for MAC update: hostname='\(hostname)', IP='\(ip)', MAC='\(mac)'")
-                          return
-                      }
+                       await self.repository.updateDevice(key: deviceKey, device: device)
+                       await self.updatePublishedDevices()
+                       try await self.applyClassification(for: deviceKey)
 
-                      loggingCoordinator.log("DEBUG: Device found - key='\(deviceKey)', current MAC='\(device.mac ?? "nil")', current vendor='\(device.vendor ?? "nil")'")
-
-                      // Set MAC first
-                      device.mac = mac
-                      loggingCoordinator.log("DEBUG: Set device.mac = '\(mac)'")
-
-                      // Try to get vendor, but don't fail the entire update if it fails
-                      do {
-                          let vendor = try self.networkScanner.getVendor(from: mac)
-                          device.vendor = vendor
-                          loggingCoordinator.log("DEBUG: Vendor lookup successful: '\(vendor ?? "nil")'")
-                      } catch {
-                          loggingCoordinator.log("DEBUG: Vendor lookup failed for MAC '\(mac)': \(error.localizedDescription)")
-                          device.vendor = nil // Explicitly set to nil on failure
-                      }
-
-                      // Always update the device, even if vendor lookup failed
-                      loggingCoordinator.log("DEBUG: Updating device in repository - key='\(deviceKey)', MAC='\(device.mac ?? "nil")', vendor='\(device.vendor ?? "nil")'")
-                      await self.repository.updateDevice(key: deviceKey, device: device)
-                      await self.updatePublishedDevices()
-                      try await self.applyClassification(for: deviceKey)
-                      loggingCoordinator.log("DEBUG: Successfully updated device '\(deviceKey)' with MAC '\(mac)' and vendor '\(device.vendor ?? "unknown")'")
+                       // Only log successful updates for local devices
+                       if hostname.contains("vdsMini") || ip == "192.168.1.29" {
+                           loggingCoordinator.log("DEBUG: Updated '\(deviceKey)' with MAC '\(mac)'")
+                       }
                   }
                   return
               } else {

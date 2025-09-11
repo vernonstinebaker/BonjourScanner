@@ -69,8 +69,9 @@ final class OUILoader {
             }
 
             // Atomic update of the dictionary
-            queue.async(flags: .barrier) {
-                self.ouiDict = tempDict
+            let finalDict = tempDict
+            Task { @MainActor in
+                self.ouiDict = finalDict
             }
         } catch {
             // Silently fail
@@ -112,10 +113,10 @@ final class OUILoader {
     func getVendor(for mac: String) -> String? {
         // OUI is first 6 characters of MAC with colons removed, then uppercase
         let oui = mac.replacingOccurrences(of: ":", with: "").prefix(6).uppercased()
-        let vendor = queue.sync {
-            ouiDict[oui]
+        let (vendor, totalCount) = queue.sync {
+            (ouiDict[oui], ouiDict.count)
         }
-        print("DEBUG: OUI lookup - MAC: '\(mac)' -> OUI: '\(oui)' -> Vendor: '\(vendor ?? "NOT FOUND")' (Total OUIs loaded: \(ouiDict.count))")
+        print("DEBUG: OUI lookup - MAC: '\(mac)' -> OUI: '\(oui)' -> Vendor: '\(vendor ?? "NOT FOUND")' (Total OUIs loaded: \(totalCount))")
         return vendor
     }
 

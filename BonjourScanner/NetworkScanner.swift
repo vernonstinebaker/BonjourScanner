@@ -6,12 +6,6 @@ import Darwin
 
 // MARK: - Interface Segregation: Network Protocols
 
-/// Protocol for ARP table operations
-protocol ARPScanner {
-    func getARPTable() -> [IPv4Address: MACAddress]
-    func scanLocalSubnet() -> [IPv4Address: MACAddress]
-}
-
 /// Protocol for IP address operations
 protocol IPAddressResolver {
     func getLocalIP() throws -> String?
@@ -30,7 +24,7 @@ protocol DeviceDiscoverer {
 }
 
 /// Combined protocol for full network scanning
-protocol NetworkScannerProtocol: ARPScanner, IPAddressResolver, MACAddressResolver, DeviceDiscoverer {}
+protocol NetworkScannerProtocol: IPAddressResolver, MACAddressResolver, DeviceDiscoverer {}
 
 /// Handles network scanning operations including ARP, MAC lookup, and subnet discovery
 public class NetworkScanner: NetworkScannerProtocol {
@@ -66,18 +60,22 @@ public class NetworkScanner: NetworkScannerProtocol {
     private func arpTable() -> [IPv4Address: MACAddress] {
         var result: [IPv4Address: MACAddress] = [:]
 
-        // Use sysctl on Darwin platforms
-        var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_DUMP, 0]
-        var bufSize: size_t = 0
-        if sysctl(&mib, UInt32(mib.count), nil, &bufSize, nil, 0) < 0 { return result }
+        #if os(macOS)
+        do {
+            // Use sysctl on Darwin platforms
+            var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_DUMP, 0]
+            var bufSize: size_t = 0
+            if sysctl(&mib, UInt32(mib.count), nil, &bufSize, nil, 0) < 0 { return result }
 
-        let buf = UnsafeMutableRawPointer.allocate(byteCount: bufSize, alignment: 8)
-        defer { buf.deallocate() }
+            guard bufSize > 0 else { return result }
 
-        if sysctl(&mib, UInt32(mib.count), buf, &bufSize, nil, 0) < 0 { return result }
+            let buf = UnsafeMutableRawPointer.allocate(byteCount: bufSize, alignment: 8)
+            defer { buf.deallocate() }
 
-        var ptr = buf
-        let end = buf.advanced(by: bufSize)
+            if sysctl(&mib, UInt32(mib.count), buf, &bufSize, nil, 0) < 0 { return result }
+
+            var ptr = buf
+            let end = buf.advanced(by: bufSize)
 
         // align to 4-byte boundary
         func advancePast(sockaddr sa: sockaddr, from p: UnsafeRawPointer) -> UnsafeRawPointer {
@@ -87,7 +85,15 @@ public class NetworkScanner: NetworkScannerProtocol {
         }
 
         while ptr < end {
+            // Bounds check for rt_msghdr
+            let rtMsgSize = MemoryLayout<rt_msghdr>.size
+            guard ptr.advanced(by: rtMsgSize) <= end else { break }
+
             let msg = ptr.assumingMemoryBound(to: rt_msghdr.self).pointee
+
+            // Validate message length
+            let msgLen = Int(msg.rtm_msglen)
+            guard msgLen >= rtMsgSize && ptr.advanced(by: msgLen) <= end else { break }
 
             if (msg.rtm_flags & RTF_LLINFO) != 0 {
                 var dstIP: IPv4Address?
@@ -96,36 +102,72 @@ public class NetworkScanner: NetworkScannerProtocol {
                 var saPtr = UnsafeRawPointer(ptr).advanced(by: MemoryLayout<rt_msghdr>.size)
 
                 for bit in 0..<RTAX_MAX where msg.rtm_addrs & (1 << bit) != 0 {
+                    // Bounds check before accessing memory
+                    guard saPtr < end else { break }
+
                     let sa = saPtr.assumingMemoryBound(to: sockaddr.self).pointee
 
                     if sa.sa_family == UInt8(AF_INET) && bit == RTAX_DST {
-                        let sin = saPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
-                        var addr = sin.sin_addr.s_addr
-                        #if _endian(little)
-                        addr = addr.byteSwapped
-                        #endif
-                        dstIP = IPv4Address(UInt8((addr >> 24) & 0xff),
-                                            UInt8((addr >> 16) & 0xff),
-                                            UInt8((addr >> 8) & 0xff),
-                                            UInt8(addr & 0xff))
+                        // Validate sockaddr length matches sockaddr_in size
+                        let saLen = Int(sa.sa_len)
+                        let sockaddrInSize = MemoryLayout<sockaddr_in>.size
+                        guard saLen >= sockaddrInSize && saPtr.advanced(by: saLen) <= end else {
+                            saPtr = advancePast(sockaddr: sa, from: saPtr)
+                            continue
+                        }
+
+                        saPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { sinPtr in
+                            let sin = sinPtr.pointee
+                            var addr = sin.sin_addr.s_addr
+                            #if _endian(little)
+                            addr = addr.byteSwapped
+                            #endif
+                            dstIP = IPv4Address(UInt8((addr >> 24) & 0xff),
+                                                UInt8((addr >> 16) & 0xff),
+                                                UInt8((addr >> 8) & 0xff),
+                                                UInt8(addr & 0xff))
+                        }
                     }
 
                     if sa.sa_family == UInt8(AF_LINK) && bit == RTAX_GATEWAY {
-                        let sdl = saPtr.withMemoryRebound(to: sockaddr_dl.self, capacity: 1) { $0.pointee }
-                        let macLen = Int(sdl.sdl_alen)
-                        guard macLen == 6 else { saPtr = advancePast(sockaddr: sa, from: saPtr); continue }
-                        let base = saPtr.advanced(by: MemoryLayout<sockaddr_dl>.offset(of: \sockaddr_dl.sdl_data)! + Int(sdl.sdl_nlen) + Int(sdl.sdl_slen))
-                        let bytes = base.assumingMemoryBound(to: UInt8.self)
-                        gwMAC = MACAddress(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5])
+                        // Validate sockaddr length matches sockaddr_dl size
+                        let saLen = Int(sa.sa_len)
+                        let sockaddrDlSize = MemoryLayout<sockaddr_dl>.size
+                        guard saLen >= sockaddrDlSize && saPtr.advanced(by: saLen) <= end else {
+                            saPtr = advancePast(sockaddr: sa, from: saPtr)
+                            continue
+                        }
+
+                        saPtr.withMemoryRebound(to: sockaddr_dl.self, capacity: 1) { sdlPtr in
+                            let sdl = sdlPtr.pointee
+                            let macLen = Int(sdl.sdl_alen)
+                            guard macLen == 6 else {
+                                saPtr = advancePast(sockaddr: sa, from: saPtr)
+                                return
+                            }
+
+                            let dataOffset = MemoryLayout<sockaddr_dl>.offset(of: \sockaddr_dl.sdl_data)!
+                            let base = saPtr.advanced(by: dataOffset + Int(sdl.sdl_nlen) + Int(sdl.sdl_slen))
+
+                            // Bounds check for MAC address data
+                            guard base.advanced(by: 6) <= end else {
+                                saPtr = advancePast(sockaddr: sa, from: saPtr)
+                                return
+                            }
+
+                            let bytes = base.assumingMemoryBound(to: UInt8.self)
+                            gwMAC = MACAddress(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5])
+                        }
                     }
                     saPtr = advancePast(sockaddr: sa, from: saPtr)
                 }
                 if let ip = dstIP, let mac = gwMAC { result[ip] = mac }
             }
 
-            ptr = ptr.advanced(by: Int(msg.rtm_msglen))
+            ptr = ptr.advanced(by: msgLen)
         }
-
+        }
+        #endif
 
         return result
     }
@@ -134,12 +176,19 @@ public class NetworkScanner: NetworkScannerProtocol {
 
     /// Scans the local subnet for devices using ARP
     public func scanLocalSubnet() throws -> [String] {
-        let localIP = try getLocalIP()
+        guard let localIP = try getLocalIP() else {
+            throw BonjourScannerError.networkInterfaceNotFound
+        }
         return try calculateSubnetIPs(from: localIP)
     }
 
+    /// Gets all IP addresses in the same subnet as the given IP
+    public func getSubnetIPs(for ip: String) throws -> [String] {
+        return try calculateSubnetIPs(from: ip)
+    }
+
     /// Gets the local IP address for the primary network interface
-    public func getLocalIP() throws -> String {
+    public func getLocalIP() throws -> String? {
         // Performance optimization: cache local IP for 30 seconds
         if let cached = localIPCache, Date().timeIntervalSince(cached.timestamp) < 30 {
             return cached.ip
@@ -163,7 +212,7 @@ public class NetworkScanner: NetworkScannerProtocol {
             var addr = ifa.ifa_addr.pointee
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             let r = getnameinfo(&addr, socklen_t(addr.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
-            guard r == 0, let ip = String(validatingUTF8: host) else { continue }
+            guard r == 0, let ip = String(validating: host, as: UTF8.self) else { continue }
 
             let name = String(cString: ifa.ifa_name)
             let isEnInterface = name.hasPrefix("en")
@@ -188,7 +237,7 @@ public class NetworkScanner: NetworkScannerProtocol {
             return best.ip
         }
 
-        throw BonjourScannerError.networkInterfaceNotFound
+        return nil
     }
 
     /// Calculates all IP addresses in the same subnet as the given IP
@@ -230,10 +279,8 @@ public class NetworkScanner: NetworkScannerProtocol {
 
         // Try to get MAC address
         guard let mac = try getMACFromARP(for: ip) else {
-            print("DEBUG: ARP resolution failed for IP='\(ip)' - no MAC found in ARP table")
             throw BonjourScannerError.arpResolutionFailed(ip: ip)
         }
-        print("DEBUG: ARP resolution successful for IP='\(ip)' -> MAC='\(mac)'")
 
         // Try to get vendor, but don't fail if lookup fails
         let vendor = try? getVendor(from: mac)
@@ -267,6 +314,7 @@ public class NetworkScanner: NetworkScannerProtocol {
 
     /// Triggers ARP resolution by sending a ping to the target IP
     private func triggerARPResolution(ip: String) {
+        #if os(macOS)
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/sbin/ping")
         proc.arguments = ["-c", "1", "-W", "500", ip] // Send 1 packet with 500ms timeout
@@ -280,6 +328,7 @@ public class NetworkScanner: NetworkScannerProtocol {
         } catch {
             // Silently fail
         }
+        #endif
     }
 
     /// Gets MAC address from ARP table for the given IP using sysctl
@@ -300,17 +349,9 @@ public class NetworkScanner: NetworkScannerProtocol {
         let targetIP = IPv4Address(a, b, c, d)
         let table = arpTable()
 
-        print("DEBUG: ARP table lookup for IP='\(ip)' -> targetIP=\(targetIP)")
-        print("DEBUG: ARP table contains \(table.count) entries")
-        for (ipAddr, macAddr) in table {
-            print("DEBUG: ARP entry: \(ipAddr) -> \(macAddr)")
-        }
-
         if let mac = table[targetIP] {
-            print("DEBUG: Found MAC in ARP table: \(ip) -> \(mac.description)")
             return mac.description
         } else {
-            print("DEBUG: No MAC found in ARP table for IP: \(ip)")
             return nil
         }
     }
