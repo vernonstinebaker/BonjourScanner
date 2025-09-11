@@ -10,7 +10,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private let wildcardBrowser = NetServiceBrowser()
     private var serviceBrowsers: [String: NetServiceBrowser] = [:]
     private var discoveredServices: [String: [NetService]] = [:]
-    @Published private(set) var devices: [String: Device] = [:]
+    @Published var devices: [String: Device] = [:]
     @Published var debugLog: [String] = []
     @Published var isPaused: Bool = false
     private var pingedHosts: Set<String> = []

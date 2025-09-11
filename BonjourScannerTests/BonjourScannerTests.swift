@@ -156,7 +156,7 @@ struct BonjourScannerTests {
 
     // MARK: - BonjourScanner Tests
 
-    @Test func testBonjourScannerDeviceCreation() {
+    @Test func testBonjourScannerDeviceCreation() async throws {
         let scanner = BonjourScanner()
 
         // Test device creation with basic info
@@ -164,25 +164,27 @@ struct BonjourScannerTests {
         let ip = "192.168.1.100"
         let services = Set([ServiceInfo(name: "Test", port: 80, type: "_http._tcp")])
 
-        // Simulate device discovery
-        if scanner.devices[hostname] == nil {
-            scanner.devices[hostname] = BonjourScanner.Device(
-                hostname: hostname,
-                ips: [ip],
-                services: services,
-                mac: nil,
-                vendor: nil,
-                deviceType: nil,
-                modelHint: nil,
-                deviceTypeConfidence: .unknown,
-                classificationReason: nil
-            )
-        }
+        // Create device using repository (since devices property is internal)
+        let device = BonjourScanner.Device(
+            hostname: hostname,
+            ips: [ip],
+            services: services,
+            mac: nil,
+            vendor: nil,
+            deviceType: nil,
+            modelHint: nil,
+            deviceTypeConfidence: .unknown,
+            classificationReason: nil
+        )
 
-        #expect(scanner.devices[hostname] != nil)
-        #expect(scanner.devices[hostname]?.hostname == hostname)
-        #expect(scanner.devices[hostname]?.ips.contains(ip) == true)
-        #expect(scanner.devices[hostname]?.services == services)
+        await scanner.updateDevice(hostname, device: device)
+
+        // Verify device was created
+        let retrievedDevice = await scanner.getDevice(hostname)
+        #expect(retrievedDevice != nil)
+        #expect(retrievedDevice?.hostname == hostname)
+        #expect(retrievedDevice?.ips.contains(ip) == true)
+        #expect(retrievedDevice?.services == services)
     }
 
     @Test func testBonjourScannerServiceDisplayName() {
@@ -198,7 +200,7 @@ struct BonjourScannerTests {
         #expect(unknownName == ":9999")
     }
 
-    @Test func testBonjourScannerClassification() {
+    @Test func testBonjourScannerClassification() async throws {
         let scanner = BonjourScanner()
 
         // Create a device with HomePod-like services
@@ -209,7 +211,7 @@ struct BonjourScannerTests {
             ServiceInfo(name: "HomePod", port: 51826, type: "_hap._tcp")
         ])
 
-        scanner.devices[hostname] = BonjourScanner.Device(
+        let device = BonjourScanner.Device(
             hostname: hostname,
             ips: ["192.168.1.100"],
             services: services,
@@ -221,12 +223,16 @@ struct BonjourScannerTests {
             classificationReason: nil
         )
 
-        // Apply classification
-        scanner.applyClassification(for: hostname)
+        await scanner.updateDevice(hostname, device: device)
 
-        #expect(scanner.devices[hostname]?.deviceType == "HomePod")
-        #expect(scanner.devices[hostname]?.deviceTypeConfidence == .medium)
-        #expect(scanner.devices[hostname]?.classificationReason?.contains("Hostname contains homepod") == true)
+        // Apply classification (async)
+        await scanner.applyClassification(for: hostname)
+
+        // Verify classification
+        let updatedDevice = await scanner.getDevice(hostname)
+        #expect(updatedDevice?.deviceType == "HomePod")
+        #expect(updatedDevice?.deviceTypeConfidence == .medium)
+        #expect(updatedDevice?.classificationReason?.contains("Hostname contains homepod") == true)
     }
 
     @Test func testBonjourScannerFallbackBrowsers() {
@@ -254,12 +260,12 @@ struct BonjourScannerTests {
         #expect(scanner.isPaused == false)
     }
 
-    @Test func testBonjourScannerRefresh() {
+    @Test func testBonjourScannerRefresh() async throws {
         let scanner = BonjourScanner()
 
         // Add a test device
         let hostname = "TestDevice.local"
-        scanner.devices[hostname] = BonjourScanner.Device(
+        let device = BonjourScanner.Device(
             hostname: hostname,
             ips: ["192.168.1.100"],
             services: [],
@@ -271,11 +277,20 @@ struct BonjourScannerTests {
             classificationReason: nil
         )
 
-        #expect(scanner.devices.isEmpty == false)
+        await scanner.updateDevice(hostname, device: device)
+
+        // Verify device exists
+        var retrievedDevice = await scanner.getDevice(hostname)
+        #expect(retrievedDevice != nil)
 
         // Refresh should clear devices
         scanner.refresh()
-        #expect(scanner.devices.isEmpty == true)
+
+        // Give a moment for async operations to complete
+        try await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
+
+        retrievedDevice = await scanner.getDevice(hostname)
+        #expect(retrievedDevice == nil)
         #expect(scanner.isPaused == false)
     }
 
