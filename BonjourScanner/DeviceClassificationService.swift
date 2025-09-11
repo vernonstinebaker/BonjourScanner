@@ -3,9 +3,24 @@
 
 import Foundation
 
+// MARK: - Interface Segregation: Classification Protocols
+
+/// Protocol for device classification operations
+protocol DeviceClassifierProtocol {
+    func classifyDevice(hostname: String, services: Set<ServiceInfo>) async throws -> Classification
+}
+
+/// Protocol for applying classifications to devices
+protocol DeviceClassificationUpdater {
+    func applyClassification(for key: String) async throws
+}
+
+/// Combined protocol for full classification service
+protocol DeviceClassificationServiceProtocol: DeviceClassifierProtocol, DeviceClassificationUpdater {}
+
 /// Service for classifying devices and managing classification updates
-class DeviceClassificationService {
-    private let repository: DeviceRepository.Repository
+class DeviceClassificationService: DeviceClassificationServiceProtocol {
+    private let repository: DeviceReader & DeviceWriter
 
     init(repository: DeviceRepository.Repository) {
         self.repository = repository

@@ -6,92 +6,268 @@ struct DeviceClassifier {
         let confidence: DeviceTypeConfidence
         let reason: String
     }
+
     enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible {
         case unknown = 0, low = 1, medium = 2, high = 3
         static func < (lhs: DeviceTypeConfidence, rhs: DeviceTypeConfidence) -> Bool { lhs.rawValue < rhs.rawValue }
         var description: String { switch self { case .unknown: return "Unknown"; case .low: return "Low"; case .medium: return "Medium"; case .high: return "High" } }
     }
+
     struct Context {
         let hostname: String
         let vendor: String?
         let modelHint: String?
         let services: Set<ServiceInfo>
     }
+
+    // MARK: - Strategy Pattern for Extensible Classification
+
+    /// Protocol for classification strategies
+    protocol ClassificationStrategy {
+        func classify(context: Context) -> Classification?
+        var priority: Int { get } // Higher priority = evaluated first
+    }
+
+    /// Configuration-based hostname pattern strategy
+    struct HostnamePatternStrategy: ClassificationStrategy {
+        let patterns: [(pattern: String, deviceType: String, confidence: DeviceTypeConfidence)]
+        let priority: Int
+
+        func classify(context: Context) -> Classification? {
+            let lowerHostname = context.hostname.lowercased()
+            for (pattern, deviceType, confidence) in patterns {
+                if lowerHostname.contains(pattern) {
+                    return Classification(type: deviceType, confidence: confidence, reason: "Hostname contains '\(pattern)'")
+                }
+            }
+            return nil
+        }
+    }
+
+    /// Service signature-based strategy
+    struct ServiceSignatureStrategy: ClassificationStrategy {
+        let servicePatterns: [ServicePattern]
+        let priority: Int
+
+        struct ServicePattern {
+            let requiredServices: Set<String>
+            let excludedServices: Set<String>
+            let deviceType: String
+            let confidence: DeviceTypeConfidence
+            let reason: String
+        }
+
+        func classify(context: Context) -> Classification? {
+            let serviceTypes = Set(context.services.map { $0.type.lowercased() })
+
+            for pattern in servicePatterns {
+                let hasRequired = pattern.requiredServices.isSubset(of: serviceTypes)
+                let hasExcluded = !pattern.excludedServices.isDisjoint(with: serviceTypes)
+
+                if hasRequired && !hasExcluded {
+                    return Classification(type: pattern.deviceType, confidence: pattern.confidence, reason: pattern.reason)
+                }
+            }
+            return nil
+        }
+    }
+
+    /// Vendor + service combination strategy
+    struct VendorServiceStrategy: ClassificationStrategy {
+        let vendorPatterns: [String]
+        let servicePatterns: [String]
+        let deviceTypeBuilder: (String) -> String
+        let priority: Int
+
+        func classify(context: Context) -> Classification? {
+            guard let vendor = context.vendor?.lowercased() else { return nil }
+            let lowerHostname = context.hostname.lowercased()
+            let serviceTypes = Set(context.services.map { $0.type.lowercased() })
+
+            let vendorMatch = vendorPatterns.contains { vendor.contains($0) }
+            let serviceMatch = servicePatterns.contains { svc in
+                serviceTypes.contains { $0.contains(svc) }
+            }
+
+            if vendorMatch && serviceMatch {
+                let deviceType = deviceTypeBuilder(lowerHostname)
+                let svcList = servicePatterns.filter { svc in
+                    serviceTypes.contains { $0.contains(svc) }
+                }.joined(separator: ",")
+                return Classification(
+                    type: deviceType,
+                    confidence: .high,
+                    reason: "Vendor + service match (\(svcList))"
+                )
+            }
+            return nil
+        }
+    }
+    // MARK: - Configurable Classification Strategies
+
+    private static let strategies: [ClassificationStrategy] = [
+        // High priority: Model hint patterns
+        ModelHintStrategy(priority: 100),
+
+        // High priority: Specific hostname patterns (most specific first)
+        HostnamePatternStrategy(patterns: [
+            ("macbook air", "MacBook Air", .high),
+            ("macbook pro", "MacBook Pro", .high),
+            ("macbook", "MacBook", .high),
+            ("mac-mini", "Mac Mini", .high),
+            ("mac mini", "Mac Mini", .high),
+            ("imac", "iMac", .high),
+            ("iphone", "iPhone", .high),
+            ("ipad", "iPad", .high),
+            ("apple-tv", "Apple TV", .medium),
+            ("appletv", "Apple TV", .medium),
+            ("homepod", "HomePod", .medium),
+            ("raspberrypi", "Raspberry Pi", .medium),
+            ("raspberry-pi", "Raspberry Pi", .medium),
+            ("mini", "Mac Mini", .medium) // Lower priority fallback
+        ], priority: 90),
+
+        // Medium priority: Service signature patterns
+        ServiceSignatureStrategy(servicePatterns: [
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_airplay._tcp", "_raop._tcp", "_hap._tcp"],
+                excludedServices: ["_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp", "_mediaremotetv._tcp"],
+                deviceType: "HomePod",
+                confidence: .high,
+                reason: "AirPlay + RAOP + HomeKit signature"
+            ),
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_mediaremotetv._tcp"],
+                excludedServices: ["_raop._tcp", "_ssh._tcp", "_smb._tcp"],
+                deviceType: "Apple TV",
+                confidence: .high,
+                reason: "Media Remote TV signature"
+            ),
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_ipp._tcp", "_printer._tcp"],
+                excludedServices: [],
+                deviceType: "Network Printer",
+                confidence: .medium,
+                reason: "IPP + Printer services"
+            ),
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_miio._udp"],
+                excludedServices: [],
+                deviceType: "Xiaomi Mi Device",
+                confidence: .medium,
+                reason: "MiIO service"
+            )
+        ], priority: 80),
+
+        // Medium priority: Vendor + service combinations
+        VendorServiceStrategy(
+            vendorPatterns: ["apple"],
+            servicePatterns: ["_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp", "_sleep-proxy._udp"],
+            deviceTypeBuilder: { hostname in
+                if hostname.contains("mini") { return "Mac Mini" }
+                if hostname.contains("imac") { return "iMac" }
+                if hostname.contains("macbook") {
+                    if hostname.contains("air") { return "MacBook Air" }
+                    if hostname.contains("pro") { return "MacBook Pro" }
+                    return "MacBook"
+                }
+                return "Mac"
+            },
+            priority: 70
+        ),
+
+        // Low priority: Individual service patterns
+        ServiceSignatureStrategy(servicePatterns: [
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_hap._tcp"],
+                excludedServices: [],
+                deviceType: "HomeKit Accessory",
+                confidence: .low,
+                reason: "HomeKit service only"
+            ),
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_ssh._tcp"],
+                excludedServices: [],
+                deviceType: "SSH Server",
+                confidence: .low,
+                reason: "SSH service only"
+            ),
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_smb._tcp"],
+                excludedServices: [],
+                deviceType: "File Server",
+                confidence: .low,
+                reason: "SMB file sharing"
+            )
+        ], priority: 60)
+    ]
+
     static func classify(_ ctx: Context) -> Classification {
-        let hostname = ctx.hostname
-        let lowerHostname = hostname.lowercased()
-        let vendorLower = (ctx.vendor ?? "").lowercased()
-        let modelHint = (ctx.modelHint ?? "").lowercased()
+        // Execute strategies in priority order
+        for strategy in strategies.sorted(by: { $0.priority > $1.priority }) {
+            if let result = strategy.classify(context: ctx) {
+                return result
+            }
+        }
+
+        // Fallback: Check for additional patterns not covered by strategies
+        let lowerHostname = ctx.hostname.lowercased()
         let serviceTypes = Set(ctx.services.map { $0.type.lowercased() })
-        let instanceNames = ctx.services.map { $0.name.lowercased() }
-        func hasType(_ fragment: String) -> Bool { serviceTypes.contains { $0.contains(fragment) } }
-        func anyInstance(_ fragment: String) -> Bool { instanceNames.contains { $0.contains(fragment) } }
-        let hasAirPlay = hasType("_airplay._tcp")
-        let hasRAOP = hasType("_raop._tcp")
-        let hasHAP = hasType("_hap._tcp") || hasType("_homekit._tcp")
-        let hasSSH = hasType("_ssh._tcp")
-        let hasSMB = hasType("_smb._tcp")
-        let hasAFP = hasType("_afp._tcp") || hasType("_afpovertcp._tcp")
-        let hasVNC = hasType("_rfb._tcp")
-        let hasFileOrRemote = hasSSH || hasSMB || hasAFP || hasVNC
-        let hasSleepProxy = hasType("_sleep-proxy._udp")
-        let hasMediaRemoteTV = hasType("_mediaremotetv._tcp") || hasType("_appletv") || hasType("_appletv-v2._tcp") || hasType("_touch-able._tcp")
-        let hasCompanion = hasType("_companion-link._tcp")
-        let homePodNameHint = anyInstance("homepod") || anyInstance("homepodsensor")
-        let isAppleVendor = vendorLower.contains("apple")
-        if !modelHint.isEmpty {
-            if modelHint.contains("appletv") { return Classification(type: "Apple TV", confidence: .high, reason: "Model hint \(modelHint)") }
-            if modelHint.contains("audioaccessory") || modelHint.contains("homepod") { return Classification(type: "HomePod", confidence: .high, reason: "Model hint \(modelHint)") }
-            if modelHint.contains("mac") { return Classification(type: lowerHostname.contains("mini") ? "Mac Mini" : (lowerHostname.contains("book") ? "MacBook" : "Mac"), confidence: .high, reason: "Model hint \(modelHint)") }
-            if modelHint.contains("iphone") { return Classification(type: "iPhone", confidence: .high, reason: "Model hint \(modelHint)") }
-            if modelHint.contains("ipad") { return Classification(type: "iPad", confidence: .high, reason: "Model hint \(modelHint)") }
+        let vendorLower = (ctx.vendor ?? "").lowercased()
+
+        // Additional fallback patterns
+        if vendorLower.contains("raspberry") {
+            return Classification(type: "Raspberry Pi", confidence: .medium, reason: "Raspberry vendor OUI")
         }
-        switch true {
-        case lowerHostname.contains("macbook air") || (lowerHostname.contains("macbook") && lowerHostname.contains("air")): return Classification(type: "MacBook Air", confidence: .high, reason: "Hostname contains macbook air")
-        case lowerHostname.contains("macbook pro"): return Classification(type: "MacBook Pro", confidence: .high, reason: "Hostname contains macbook pro")
-        case lowerHostname.contains("macbook"): return Classification(type: "MacBook", confidence: .high, reason: "Hostname contains macbook")
-        case lowerHostname.contains("imac"): return Classification(type: "iMac", confidence: .high, reason: "Hostname contains imac")
-        case lowerHostname.contains("iphone"): return Classification(type: "iPhone", confidence: .high, reason: "Hostname contains iphone")
-        case lowerHostname.contains("ipad"): return Classification(type: "iPad", confidence: .high, reason: "Hostname contains ipad")
-        case lowerHostname.contains("apple-tv") || lowerHostname.contains("appletv"): return Classification(type: "Apple TV", confidence: .medium, reason: "Hostname contains appletv")
-        case lowerHostname.contains("homepod"): return Classification(type: "HomePod", confidence: .medium, reason: "Hostname contains homepod")
-        case lowerHostname.contains("mac-mini") || lowerHostname.contains("mac mini"): return Classification(type: "Mac Mini", confidence: .high, reason: "Hostname contains mac mini")
-        case lowerHostname.contains("mini"): return Classification(type: "Mac Mini", confidence: .medium, reason: "Hostname contains mini")
-        case lowerHostname.contains("raspberrypi") || lowerHostname.contains("raspberry-pi"): return Classification(type: "Raspberry Pi", confidence: .medium, reason: "Hostname matches raspberry pattern")
-        default: break
+
+        if serviceTypes.contains(where: { $0.contains("_asquic._udp") }) {
+            let hasRAOP = serviceTypes.contains(where: { $0.contains("_raop._tcp") })
+            let hasAirPlay = serviceTypes.contains(where: { $0.contains("_airplay._tcp") })
+            let hasCompanion = serviceTypes.contains(where: { $0.contains("_companion-link._tcp") })
+
+            if hasRAOP && hasAirPlay {
+                return Classification(type: "HomePod", confidence: .medium, reason: "ASQUIC + AirPlay + RAOP")
+            }
+            if hasAirPlay && !hasRAOP {
+                return Classification(type: "Apple TV", confidence: .medium, reason: "ASQUIC + AirPlay")
+            }
+            if hasCompanion {
+                return Classification(type: lowerHostname.contains("ipad") ? "iPad" : "iPhone", confidence: .low, reason: "ASQUIC + Companion Link")
+            }
         }
-        if isAppleVendor && (hasFileOrRemote || (hasSleepProxy && hasCompanion)) {
-            let base = lowerHostname.contains("mini") ? "Mac Mini" : (lowerHostname.contains("imac") ? "iMac" : (lowerHostname.contains("macbook") ? (lowerHostname.contains("air") ? "MacBook Air" : (lowerHostname.contains("pro") ? "MacBook Pro" : "MacBook")) : "Mac"))
-            let svcList = [hasSSH ? "SSH" : nil, hasSMB ? "SMB" : nil, hasAFP ? "AFP" : nil, hasVNC ? "VNC" : nil].compactMap { $0 }.joined(separator: ",")
-            return Classification(type: base, confidence: .high, reason: "Apple vendor + file/remote services (\(svcList))")
-        }
-        let homePodCandidate = hasAirPlay && hasRAOP && (hasHAP || homePodNameHint) && !hasFileOrRemote && !hasMediaRemoteTV
-        let appleTVCandidate = hasMediaRemoteTV || (hasAirPlay && !hasRAOP && !hasFileOrRemote) || (hasAirPlay && hasRAOP && hasMediaRemoteTV)
-        if homePodCandidate { return Classification(type: "HomePod", confidence: .high, reason: "AirPlay + RAOP + HomeKit/name and no file/remote") }
-        if appleTVCandidate { return Classification(type: "Apple TV", confidence: .high, reason: "Media Remote / AirPlay signature") }
-        if hasType("_miio._udp") {
-            return Classification(type: (lowerHostname.contains("airpurifier") || anyInstance("airpurifier")) ? "Zhimi Air Purifier" : "Xiaomi Mi Device", confidence: .medium, reason: "MiIO service")
-        }
-        if hasHAP { return Classification(type: "HomeKit Accessory", confidence: .low, reason: "HomeKit only") }
-        if hasType("_matter._tcp") { return Classification(type: "Matter Device", confidence: .low, reason: "Matter service") }
-        if hasType("_sonos._tcp") { return Classification(type: "Sonos Speaker", confidence: .medium, reason: "Sonos service") }
-        if hasType("_spotify-connect._tcp") { return Classification(type: "Spotify Connect Device", confidence: .low, reason: "Spotify Connect only") }
-        if hasType("_googlecast._tcp") { return Classification(type: "Chromecast", confidence: .medium, reason: "Google Cast service") }
-        if (hasType("_ipp._tcp") || hasType("_ipps._tcp")) && hasType("_printer._tcp") { return Classification(type: "Network Printer", confidence: .medium, reason: "IPP + Printer") }
-        if hasType("_ipp._tcp") || hasType("_ipps._tcp") { return Classification(type: "Network Printer", confidence: .low, reason: "IPP only") }
-        if hasType("_printer._tcp") { return Classification(type: "Printer", confidence: .low, reason: "Printer only") }
-        if hasType("_scanner._tcp") { return Classification(type: "Network Scanner", confidence: .low, reason: "Scanner service") }
-        if hasSMB || hasAFP { return Classification(type: "File Server", confidence: .low, reason: "File sharing services") }
-        if hasSSH { return Classification(type: "SSH Server", confidence: .low, reason: "SSH only") }
-        if hasType("_ftp._tcp") { return Classification(type: "FTP Server", confidence: .low, reason: "FTP only") }
-        if hasType("_telnet._tcp") { return Classification(type: "Telnet Server", confidence: .low, reason: "Telnet only") }
-        if hasType("_http._tcp") { return Classification(type: "Web Server", confidence: .low, reason: "HTTP only") }
-        if vendorLower.contains("raspberry") { return Classification(type: "Raspberry Pi", confidence: .medium, reason: "Raspberry vendor OUI") }
-        if hasType("_asquic._udp") {
-            if hasRAOP && hasAirPlay && !hasFileOrRemote { return Classification(type: "HomePod", confidence: .medium, reason: "ASQUIC + AirPlay + RAOP") }
-            if hasAirPlay && !hasRAOP { return Classification(type: "Apple TV", confidence: .medium, reason: "ASQUIC + AirPlay") }
-            if hasCompanion { return Classification(type: lowerHostname.contains("ipad") ? "iPad" : "iPhone", confidence: .low, reason: "ASQUIC + Companion Link") }
-        }
+
         return Classification(type: nil, confidence: .unknown, reason: "Insufficient signals")
+    }
+
+    // MARK: - Model Hint Strategy (High Priority)
+
+    private struct ModelHintStrategy: ClassificationStrategy {
+        let priority: Int = 100
+
+        func classify(context: Context) -> Classification? {
+            guard let modelHint = context.modelHint, !modelHint.isEmpty else { return nil }
+            let lowerHint = modelHint.lowercased()
+            let lowerHostname = context.hostname.lowercased()
+
+            if lowerHint.contains("appletv") {
+                return Classification(type: "Apple TV", confidence: .high, reason: "Model hint: \(modelHint)")
+            }
+            if lowerHint.contains("audioaccessory") || lowerHint.contains("homepod") {
+                return Classification(type: "HomePod", confidence: .high, reason: "Model hint: \(modelHint)")
+            }
+            if lowerHint.contains("mac") {
+                let deviceType = lowerHostname.contains("mini") ? "Mac Mini" :
+                                (lowerHostname.contains("book") ? "MacBook" : "Mac")
+                return Classification(type: deviceType, confidence: .high, reason: "Model hint: \(modelHint)")
+            }
+            if lowerHint.contains("iphone") {
+                return Classification(type: "iPhone", confidence: .high, reason: "Model hint: \(modelHint)")
+            }
+            if lowerHint.contains("ipad") {
+                return Classification(type: "iPad", confidence: .high, reason: "Model hint: \(modelHint)")
+            }
+
+            return nil
+        }
     }
 }

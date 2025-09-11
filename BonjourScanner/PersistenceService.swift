@@ -3,10 +3,30 @@
 
 import Foundation
 
+// MARK: - Interface Segregation: Persistence Protocols
+
+/// Protocol for saving device data
+protocol DevicePersistenceSaver {
+    func saveSnapshot(metadata: [String: String]) async throws
+}
+
+/// Protocol for loading device data
+protocol DevicePersistenceLoader {
+    func loadSnapshot() async throws
+}
+
+/// Protocol for querying persistence state
+protocol DevicePersistenceQuery {
+    func getSnapshotDeviceCount() async -> Int
+}
+
+/// Combined protocol for full persistence service
+protocol DevicePersistenceServiceProtocol: DevicePersistenceSaver, DevicePersistenceLoader, DevicePersistenceQuery {}
+
 /// Service for managing device persistence and snapshots
-class PersistenceService {
+class PersistenceService: DevicePersistenceServiceProtocol {
     private let snapshotStore: SnapshotStore.Store
-    private let repository: DeviceRepository.Repository
+    private let repository: DeviceReader & DeviceWriter
 
     init(snapshotStore: SnapshotStore.Store, repository: DeviceRepository.Repository) {
         self.snapshotStore = snapshotStore

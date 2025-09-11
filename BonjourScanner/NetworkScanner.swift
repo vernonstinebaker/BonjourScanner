@@ -4,8 +4,36 @@
 import Foundation
 import Darwin
 
+// MARK: - Interface Segregation: Network Protocols
+
+/// Protocol for ARP table operations
+protocol ARPScanner {
+    func getARPTable() -> [IPv4Address: MACAddress]
+    func scanLocalSubnet() -> [IPv4Address: MACAddress]
+}
+
+/// Protocol for IP address operations
+protocol IPAddressResolver {
+    func getLocalIP() throws -> String?
+    func getSubnetIPs(for ip: String) throws -> [String]
+}
+
+/// Protocol for MAC address operations
+protocol MACAddressResolver {
+    func getMAC(for ip: String) throws -> String?
+    func getVendor(from mac: String) throws -> String?
+}
+
+/// Protocol for device discovery
+protocol DeviceDiscoverer {
+    func discoverDevice(at ip: String) throws -> (mac: String?, vendor: String?)
+}
+
+/// Combined protocol for full network scanning
+protocol NetworkScannerProtocol: ARPScanner, IPAddressResolver, MACAddressResolver, DeviceDiscoverer {}
+
 /// Handles network scanning operations including ARP, MAC lookup, and subnet discovery
-public class NetworkScanner {
+public class NetworkScanner: NetworkScannerProtocol {
     private let ouiLoader = OUILoader()
 
     // Performance optimization: cache for expensive operations

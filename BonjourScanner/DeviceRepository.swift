@@ -1,7 +1,35 @@
 import Foundation
 
+// MARK: - Interface Segregation: Focused Protocols
+
+/// Protocol for reading device data
+protocol DeviceReader {
+    func getDevices() async -> [String: Device]
+    func getDevice(key: String) async -> Device?
+    func contains(key: String) async -> Bool
+    func findDeviceByIP(_ ip: String) async -> (key: String, device: Device)?
+}
+
+/// Protocol for writing device data
+protocol DeviceWriter {
+    func updateDevice(key: String, device: Device) async
+    func removeDevice(key: String) async
+    func clear() async
+}
+
+/// Protocol for device queries
+protocol DeviceQuery {
+    func getDevices() async -> [String: Device]
+    func getDevice(key: String) async -> Device?
+    func contains(key: String) async -> Bool
+    func findDeviceByIP(_ ip: String) async -> (key: String, device: Device)?
+}
+
+/// Combined protocol for full device repository access
+protocol DeviceRepositoryProtocol: DeviceReader, DeviceWriter, DeviceQuery {}
+
 struct DeviceRepository {
-    actor Repository {
+    actor Repository: DeviceRepositoryProtocol {
         private var devices: [String: Device] = [:]
 
         func getDevices() -> [String: Device] {

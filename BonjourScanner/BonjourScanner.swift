@@ -33,71 +33,224 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private var offlineSaveTimer: Timer?
 
     override init() {
-        let snapshotStore = SnapshotStore.Store(fileURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("devices_snapshot.json"))
-        self.classificationService = DeviceClassificationService(repository: repository)
-        self.persistenceService = PersistenceService(snapshotStore: snapshotStore, repository: repository)
+        // Use factory pattern for component creation
+        let repository = ScannerFactory.createRepository()
+        let logger = ScannerFactory.createLogger()
+        let networkScanner = ScannerFactory.createNetworkScanner()
+
+        self.repository = repository
+        self.logger = logger
+        self.networkScanner = networkScanner
+
+        let snapshotStore = ScannerFactory.createSnapshotStore(
+            fileURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+                .appendingPathComponent("devices_snapshot.json")
+        )
+        self.classificationService = ScannerFactory.createClassificationService(repository: repository)
+        self.persistenceService = ScannerFactory.createPersistenceService(snapshotStore: snapshotStore, repository: repository)
+
         super.init()
-        self.loggingCoordinator = LoggingCoordinator(logger: logger) { [weak self] logs in
+
+        self.loggingCoordinator = ScannerFactory.createLoggingCoordinator(logger: logger) { [weak self] logs in
             self?.debugLog = logs
         }
+
         wildcardBrowser.delegate = self
     }
 
-    // MARK: - Controls
-    func startBrowsing() {
-        guard !isPaused else { return }
-        loggingCoordinator.log("Starting wildcard browse _services._dns-sd._udp")
-        wildcardBrowser.searchForServices(ofType: "_services._dns-sd._udp", inDomain: "local.")
-        if !fallbackStarted { startFallbackBrowsers() }
+    // MARK: - Factory Pattern for Service Creation
 
-        // Performance optimization: move ARP scanning to dedicated network queue
-        // ARP scanning helps fill in MAC addresses for devices discovered via Bonjour
-        if !arpScanPerformed {
-            loggingCoordinator.log("Starting ARP subnet scanning to discover device MAC addresses")
-            arpScanPerformed = true
-            networkQueue.asyncAfter(deadline: .now() + 1) { [weak self] in
-                self?.scanLocalSubnet()
+    /// Factory for creating scanner components
+    struct ScannerFactory {
+        /// Creates a repository instance
+        static func createRepository() -> DeviceRepository.Repository {
+            DeviceRepository.Repository()
+        }
+
+        /// Creates a logging service
+        static func createLogger(maxSize: Int = 400) -> LoggingService.Logger {
+            LoggingService.Logger(maxSize: maxSize)
+        }
+
+        /// Creates a network scanner
+        static func createNetworkScanner() -> NetworkScanner {
+            NetworkScanner()
+        }
+
+        /// Creates a classification service
+        static func createClassificationService(repository: DeviceRepository.Repository) -> DeviceClassificationService {
+            DeviceClassificationService(repository: repository)
+        }
+
+        /// Creates a persistence service
+        static func createPersistenceService(snapshotStore: SnapshotStore.Store, repository: DeviceRepository.Repository) -> PersistenceService {
+            PersistenceService(snapshotStore: snapshotStore, repository: repository)
+        }
+
+        /// Creates a logging coordinator
+        static func createLoggingCoordinator(logger: LoggingService.Logger, updateHandler: @escaping ([String]) -> Void) -> LoggingCoordinator {
+            LoggingCoordinator(logger: logger, updateHandler: updateHandler)
+        }
+
+        /// Creates a snapshot store
+        static func createSnapshotStore(fileURL: URL) -> SnapshotStore.Store {
+            SnapshotStore.Store(fileURL: fileURL)
+        }
+    }
+
+    // MARK: - Command Pattern for Operations
+
+    /// Protocol for executable commands
+    protocol ScannerCommand {
+        func execute() async throws
+        var description: String { get }
+    }
+
+    /// Start browsing command
+    struct StartBrowsingCommand: ScannerCommand {
+        private weak var scanner: BonjourScanner?
+
+        init(scanner: BonjourScanner) {
+            self.scanner = scanner
+        }
+
+        func execute() async throws {
+            guard let scanner else { throw BonjourScannerError.unknownError(description: "Scanner deallocated") }
+            guard !scanner.isPaused else { return }
+
+            scanner.loggingCoordinator.log("Starting wildcard browse _services._dns-sd._udp")
+            scanner.wildcardBrowser.searchForServices(ofType: "_services._dns-sd._udp", inDomain: "local.")
+            if !scanner.fallbackStarted { scanner.startFallbackBrowsers() }
+
+            // Performance optimization: move ARP scanning to dedicated network queue
+            if !scanner.arpScanPerformed {
+                scanner.loggingCoordinator.log("Starting ARP subnet scanning to discover device MAC addresses")
+                scanner.arpScanPerformed = true
+                scanner.networkQueue.asyncAfter(deadline: .now() + 1) { [weak scanner] in
+                    scanner?.scanLocalSubnet()
+                }
+            }
+
+            try await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
+            let devices = await scanner.repository.getDevices()
+            if devices.isEmpty { scanner.startFallbackBrowsers() }
+        }
+
+        var description: String { "Start device discovery and scanning" }
+    }
+
+    /// Pause scanning command
+    struct PauseCommand: ScannerCommand {
+        private weak var scanner: BonjourScanner?
+
+        init(scanner: BonjourScanner) {
+            self.scanner = scanner
+        }
+
+        func execute() async throws {
+            guard let scanner else { throw BonjourScannerError.unknownError(description: "Scanner deallocated") }
+            guard !scanner.isPaused else { return }
+
+            scanner.isPaused = true
+            scanner.wildcardBrowser.stop()
+            scanner.serviceBrowsers.values.forEach { $0.stop() }
+            scanner.loggingCoordinator.log("Scanning paused")
+        }
+
+        var description: String { "Pause all scanning operations" }
+    }
+
+    /// Resume scanning command
+    struct ResumeCommand: ScannerCommand {
+        private weak var scanner: BonjourScanner?
+
+        init(scanner: BonjourScanner) {
+            self.scanner = scanner
+        }
+
+        func execute() async throws {
+            guard let scanner else { throw BonjourScannerError.unknownError(description: "Scanner deallocated") }
+            guard scanner.isPaused else { return }
+
+            scanner.isPaused = false
+            scanner.loggingCoordinator.log("Resuming scan")
+            try await StartBrowsingCommand(scanner: scanner).execute()
+        }
+
+        var description: String { "Resume scanning operations" }
+    }
+
+    /// Refresh command
+    struct RefreshCommand: ScannerCommand {
+        private weak var scanner: BonjourScanner?
+
+        init(scanner: BonjourScanner) {
+            self.scanner = scanner
+        }
+
+        func execute() async throws {
+            guard let scanner else { throw BonjourScannerError.unknownError(description: "Scanner deallocated") }
+
+            scanner.loggingCoordinator.log("Manual refresh")
+            await scanner.repository.clear()
+            await scanner.updatePublishedDevices()
+
+            scanner.discoveredServices.removeAll()
+            scanner.pingedHosts.removeAll()
+            scanner.serviceBrowsers.values.forEach { $0.stop() }
+            scanner.serviceBrowsers.removeAll()
+            scanner.wildcardBrowser.stop()
+            scanner.fallbackStarted = false
+            scanner.arpScanPerformed = false
+
+            if !scanner.isPaused {
+                try await StartBrowsingCommand(scanner: scanner).execute()
             }
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            guard let self else { return }
-            Task {
-                let devices = await self.repository.getDevices()
-                if devices.isEmpty { self.startFallbackBrowsers() }
+        var description: String { "Clear all data and restart scanning" }
+    }
+
+    // MARK: - Public Interface (using Command pattern)
+
+    func startBrowsing() {
+        Task {
+            do {
+                try await StartBrowsingCommand(scanner: self).execute()
+            } catch {
+                loggingCoordinator.log("Failed to start browsing: \(error.localizedDescription)")
             }
         }
     }
 
     func pause() {
-        guard !isPaused else { return }
-        isPaused = true
-        wildcardBrowser.stop()
-        serviceBrowsers.values.forEach { $0.stop() }
-        loggingCoordinator.log("Scanning paused")
+        Task {
+            do {
+                try await PauseCommand(scanner: self).execute()
+            } catch {
+                loggingCoordinator.log("Failed to pause: \(error.localizedDescription)")
+            }
+        }
     }
 
     func resume() {
-        guard isPaused else { return }
-        isPaused = false
-        loggingCoordinator.log("Resuming scan")
-        startBrowsing()
+        Task {
+            do {
+                try await ResumeCommand(scanner: self).execute()
+            } catch {
+                loggingCoordinator.log("Failed to resume: \(error.localizedDescription)")
+            }
+        }
     }
 
     func refresh() {
-        loggingCoordinator.log("Manual refresh")
         Task {
-            await repository.clear()
-            await updatePublishedDevices()
+            do {
+                try await RefreshCommand(scanner: self).execute()
+            } catch {
+                loggingCoordinator.log("Failed to refresh: \(error.localizedDescription)")
+            }
         }
-        discoveredServices.removeAll()
-        pingedHosts.removeAll()
-        serviceBrowsers.values.forEach { $0.stop() }
-        serviceBrowsers.removeAll()
-        wildcardBrowser.stop()
-        fallbackStarted = false
-        arpScanPerformed = false
-        if !isPaused { startBrowsing() }
     }
 
     // MARK: - Device Management
