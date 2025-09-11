@@ -45,19 +45,12 @@ struct ContentView: View {
             }.padding(.horizontal, 6)
             VStack(spacing: 0) {
                 Spacer()
-                ZStack(alignment: .bottomTrailing) {
-                    bottomStats
-                    Circle()
-                        .fill(LinearGradient(colors: [Color.black.opacity(0.85), Color.black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
-                        .frame(width: 92, height: 92)
-                        .shadow(color: Color.black.opacity(0.6), radius: 20, x: 6, y: 6)
-                        .offset(x: -24, y: -18)
-                }
+                bottomStats
             }
         }
         .sheet(isPresented: Binding(get: { selectedDeviceKey != nil }, set: { if !$0 { selectedDeviceKey = nil } })) {
             if let key = selectedDeviceKey, let device = scanner.devices[key] {
-                DeviceDetailView(scanner: scanner, deviceKey: key, device: device)
+                DeviceDetailView(scanner: scanner, deviceKey: key, device: device, dismissAction: { selectedDeviceKey = nil })
             } else { Text("Device not found") }
         }
         .sheet(isPresented: $isSearchPresented) { searchSheet }
@@ -70,56 +63,43 @@ struct ContentView: View {
                 Text("Network Scanner")
                     .font(.system(size: 44, weight: .bold))
                     .foregroundColor(.white)
-                HStack(spacing: 18) {
-                    HStack(spacing: 10) {
-                        ZStack {
-                            Circle().stroke(accentGreen, lineWidth: 2).frame(width: 26, height: 26)
-                            Image(systemName: "globe").foregroundColor(accentGreen)
-                        }
-                        Text(networkInfo.ssid.isEmpty ? "—" : networkInfo.ssid)
-                            .foregroundColor(.gray)
-                            .font(.subheadline)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    HStack(spacing: 10) {
-                        Image(systemName: "waveform.path.ecg").foregroundColor(accentGreen)
-                        Text(networkInfo.primaryIPAddress)
-                            .foregroundColor(.gray)
-                            .font(.subheadline)
-                            .monospacedDigit()
-                    }
-                }
+                 HStack(spacing: 18) {
+                     HStack(spacing: 10) {
+                         Image(systemName: "waveform.path.ecg").foregroundColor(accentGreen)
+                         Text(networkInfo.primaryIPAddress)
+                             .foregroundColor(.gray)
+                             .font(.subheadline)
+                             .monospacedDigit()
+                     }
+                 }
                 // Control buttons row
                 HStack(spacing: 12) {
-                    Button(action: { scanner.isPaused ? scanner.resume() : scanner.pause() }) {
-                        Label(scanner.isPaused ? "Resume" : "Pause", systemImage: scanner.isPaused ? "play.fill" : "pause.fill")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(Color.white.opacity(0.08))
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    Button(action: { scanner.refresh() }) {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(Color.white.opacity(0.08))
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
+                     Button(action: { scanner.isPaused ? scanner.resume() : scanner.pause() }) {
+                         Label(scanner.isPaused ? "Resume" : "Pause", systemImage: scanner.isPaused ? "play.fill" : "pause.fill")
+                             .font(.caption.weight(.semibold))
+                             .padding(.horizontal, 12).padding(.vertical, 6)
+                             .background(Color.white.opacity(0.08))
+                             .foregroundColor(accentGreen)
+                             .clipShape(Capsule())
+                     }
+                     .buttonStyle(.plain)
+                     Button(action: { scanner.refresh() }) {
+                         Label("Refresh", systemImage: "arrow.clockwise")
+                             .font(.caption.weight(.semibold))
+                             .padding(.horizontal, 12).padding(.vertical, 6)
+                             .background(Color.white.opacity(0.08))
+                             .foregroundColor(accentGreen)
+                             .clipShape(Capsule())
+                     }
+                     .buttonStyle(.plain)
                 }
             }
             Spacer()
             VStack(spacing: 14) {
                 Button { isSearchPresented = true } label: {
                     Image(systemName: "magnifyingglass")
-                        .resizable().scaledToFit().frame(width: 22, height: 22)
-                        .foregroundColor(.white)
-                        .padding(18)
-                        .background(accentGreen)
-                        .clipShape(Circle())
-                        .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 8)
+                        .resizable().scaledToFit().frame(width: 16, height: 16)
+                        .foregroundColor(accentGreen)
                 }
             }
             .padding(.top, 6)
@@ -177,16 +157,13 @@ struct ContentView: View {
                                         devicesViewModel.selectedDeviceType = nil
                                     }
                                 }
-                            } label: {
-                                HStack {
-                                    Text(devicesViewModel.selectedDeviceType ?? "Device Type")
-                                    Image(systemName: "chevron.down")
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Color.white.opacity(0.05))
-                                .cornerRadius(8)
-                            }
+                             } label: {
+                                 Text(devicesViewModel.selectedDeviceType ?? "Device Type")
+                                 .padding(.horizontal, 12)
+                                 .padding(.vertical, 6)
+                                 .background(Color.white.opacity(0.05))
+                                 .cornerRadius(8)
+                             }
                         }
 
                         if !devicesViewModel.availableVendors.isEmpty {
@@ -201,16 +178,13 @@ struct ContentView: View {
                                         devicesViewModel.selectedVendor = nil
                                     }
                                 }
-                            } label: {
-                                HStack {
-                                    Text(devicesViewModel.selectedVendor ?? "Vendor")
-                                    Image(systemName: "chevron.down")
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 6)
-                                .background(Color.white.opacity(0.05))
-                                .cornerRadius(8)
-                            }
+                             } label: {
+                                 Text(devicesViewModel.selectedVendor ?? "Vendor")
+                                 .padding(.horizontal, 12)
+                                 .padding(.vertical, 6)
+                                 .background(Color.white.opacity(0.05))
+                                 .cornerRadius(8)
+                             }
                         }
 
                         if devicesViewModel.selectedDeviceType != nil || devicesViewModel.selectedVendor != nil {
@@ -377,12 +351,14 @@ fileprivate struct DeviceDetailView: View {
     let scanner: BonjourScanner
     let deviceKey: String
     let device: BonjourScanner.Device
+    let dismissAction: () -> Void
     @StateObject private var viewModel: DeviceDetailViewModel
 
-    init(scanner: BonjourScanner, deviceKey: String, device: BonjourScanner.Device) {
+    init(scanner: BonjourScanner, deviceKey: String, device: BonjourScanner.Device, dismissAction: @escaping () -> Void) {
         self.scanner = scanner
         self.deviceKey = deviceKey
         self.device = device
+        self.dismissAction = dismissAction
         self._viewModel = StateObject(wrappedValue: DeviceDetailViewModel(device: device))
     }
 
@@ -401,9 +377,9 @@ fileprivate struct DeviceDetailView: View {
             .navigationTitle("Device Details")
             .toolbar {
 #if os(iOS)
-                ToolbarItem(placement: .navigationBarTrailing) { Button("Close") { dismissSheet() } }
+                ToolbarItem(placement: .navigationBarTrailing) { Button("Close", action: dismissAction) }
 #else
-                ToolbarItem(placement: .automatic) { Button("Close") { dismissSheet() } }
+                ToolbarItem(placement: .automatic) { Button("Close", action: dismissAction) }
 #endif
             }
         }
@@ -548,16 +524,7 @@ fileprivate struct DeviceDetailView: View {
         }
     }
 
-    private func dismissSheet() {
-        #if canImport(UIKit)
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }
-            .first { $0.isKeyWindow }?
-            .rootViewController?
-            .dismiss(animated: true)
-        #endif
-    }
+
 }
 
 fileprivate struct StatView: View {

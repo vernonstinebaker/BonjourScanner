@@ -27,5 +27,14 @@ struct DeviceRepository {
         func getDevice(key: String) -> BonjourScanner.Device? {
             devices[key]
         }
+
+        func findDeviceByIP(_ ip: String) -> (key: String, device: BonjourScanner.Device)? {
+            for (key, device) in devices {
+                if device.ips.contains(ip) {
+                    return (key, device)
+                }
+            }
+            return nil
+        }
     }
 }

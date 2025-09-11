@@ -6,6 +6,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private let logger = LoggingService.Logger(maxSize: 400)
     private let ouiLoader = OUILoader()
     private let snapshotStore = SnapshotStore.Store(fileURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("devices_snapshot.json"))
+    private let networkInfo = NetworkInfoService()
     private let wildcardBrowser = NetServiceBrowser()
     private var serviceBrowsers: [String: NetServiceBrowser] = [:]
     private var discoveredServices: [String: [NetService]] = [:]
@@ -15,6 +16,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private var pingedHosts: Set<String> = []
     private var updateTimer: Timer?
     internal var fallbackStarted = false
+    private var arpScanPerformed = false
 
     struct Device: Codable { var hostname: String; var ips: Set<String>; var services: Set<ServiceInfo>; var mac: String?; var vendor: String?; var deviceType: String?; var modelHint: String?; var deviceTypeConfidence: DeviceTypeConfidence = .unknown; var classificationReason: String? }
     enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible, Codable { case unknown=0, low=1, medium=2, high=3; static func < (l:Self,r:Self)->Bool { l.rawValue<r.rawValue }; var description:String { ["Unknown","Low","Medium","High"][rawValue] } }
@@ -28,6 +30,16 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         log("Starting wildcard browse _services._dns-sd._udp")
         wildcardBrowser.searchForServices(ofType: "_services._dns-sd._udp", inDomain: "local.")
         if !fallbackStarted { startFallbackBrowsers() }
+
+        // Check for VPN and start ARP scanning if needed
+        if networkInfo.hasVPN && !arpScanPerformed {
+            log("VPN detected, starting ARP subnet scanning as fallback")
+            arpScanPerformed = true
+            DispatchQueue.global().asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.scanLocalSubnet()
+            }
+        }
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self else { return }
             Task {
@@ -64,6 +76,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         serviceBrowsers.removeAll()
         wildcardBrowser.stop()
         fallbackStarted = false
+        arpScanPerformed = false
         if !isPaused { startBrowsing() }
     }
 
@@ -124,7 +137,9 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             "_http._tcp.", "_https._tcp.", "_ssh._tcp.", "_smb._tcp.",
             "_afpovertcp._tcp.", "_airplay._tcp.", "_raop._tcp.", "_hap._tcp.",
             "_homekit._tcp.", "_miio._udp.", "_ipp._tcp.", "_printer._tcp.",
-            "_googlecast._tcp.", "_spotify-connect._tcp."
+            "_googlecast._tcp.", "_spotify-connect._tcp.", "_rfb._tcp.",
+            "_sftp-ssh._tcp.", "_companion-link._tcp.", "_remotepairing._tcp.",
+            "_apple-mobdev2._tcp.", "_asquic._udp."
         ]
         log("Fallback browse: \(types.joined(separator: ", "))")
         for t in types where serviceBrowsers[t] == nil {
@@ -178,7 +193,19 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             }
         }
     }
-    func netServiceBrowser(_ browser: NetServiceBrowser, didNotSearch errorDict: [String : NSNumber]) { }
+    func netServiceBrowser(_ browser: NetServiceBrowser, didNotSearch errorDict: [String : NSNumber]) {
+        let errorCode = errorDict["NSNetServicesErrorCode"] ?? NSNumber(value: -1)
+        log("Browser failed to search: \(errorCode)")
+
+        // If Bonjour fails and we have VPN, ensure ARP scanning is triggered
+        if networkInfo.hasVPN && !arpScanPerformed {
+            log("Bonjour search failed with VPN active, triggering ARP scanning")
+            arpScanPerformed = true
+            DispatchQueue.global().async { [weak self] in
+                self?.scanLocalSubnet()
+            }
+        }
+    }
 
     // MARK: - Service Delegate
     func netServiceDidResolveAddress(_ service: NetService) {
@@ -200,7 +227,6 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             }
         }
 
-        let key = host != "Unknown" ? host : (ipv4.first ?? ipv6.first ?? host)
         var model: String? = nil
         if let txt = service.txtRecordData() {
             let dict = NetService.dictionary(fromTXTRecord: txt)
@@ -211,9 +237,29 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             }
         }
 
+        // Determine device key with improved logic to prevent splitting services
+        var deviceKey: String
+        if host != "Unknown" {
+            deviceKey = host
+        } else {
+            // For unknown hostnames, check synchronously if we already have a device with this IP
+            // This is a simplified check - we'll use the IP as key for now and handle merging in the Task
+            deviceKey = ipv4.first ?? ipv6.first ?? host
+        }
+
         Task { [weak self] in
             guard let self else { return }
-            var device = await self.repository.getDevice(key: key) ?? Device(hostname: host, ips: Set(ipv4 + ipv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: model)
+            // Re-evaluate device key with async repository access
+            var actualDeviceKey = deviceKey
+            if host == "Unknown", let primaryIP = ipv4.first ?? ipv6.first {
+                if let existingDevice = await self.repository.findDeviceByIP(primaryIP),
+                   existingDevice.device.hostname != "Unknown" {
+                    // Use existing device's key if it has a proper hostname
+                    actualDeviceKey = existingDevice.key
+                }
+            }
+
+            var device = await self.repository.getDevice(key: actualDeviceKey) ?? Device(hostname: host, ips: Set(ipv4 + ipv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: model)
 
             if let m = model, device.modelHint == nil {
                 device.modelHint = m
@@ -221,20 +267,116 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             device.ips.formUnion(ipv4 + ipv6)
             device.services.insert(ServiceInfo(name: service.name, port: service.port, type: trimmed))
 
-            await self.repository.updateDevice(key: key, device: device)
+            await self.repository.updateDevice(key: actualDeviceKey, device: device)
             await self.updatePublishedDevices()
-            await self.applyClassification(for: key)
+            await self.applyClassification(for: actualDeviceKey)
         }
 
         if let targetIP = ipv4.first ?? ipv6.first, !pingedHosts.contains(targetIP) {
             pingedHosts.insert(targetIP)
             DispatchQueue.global().async { [weak self] in
-                self?.pingAndGetMAC(for: targetIP, hostname: key)
+                self?.pingAndGetMAC(for: targetIP, hostname: deviceKey)
             }
         }
         log("Resolved: \(service.name) -> \(host) :\(service.port)")
     }
     func netService(_ service: NetService, didNotResolve errorDict: [String : NSNumber]) { }
+
+    // MARK: - ARP Subnet Scanning
+    private func scanLocalSubnet() {
+        guard let localIP = getLocalIP() else {
+            log("Cannot determine local IP for subnet scanning")
+            return
+        }
+
+        let subnetIPs = calculateSubnetIPs(from: localIP)
+        log("Scanning subnet with \(subnetIPs.count) IPs")
+
+        for ip in subnetIPs {
+            DispatchQueue.global().async { [weak self] in
+                self?.pingAndDiscoverDevice(at: ip)
+            }
+        }
+    }
+
+    private func getLocalIP() -> String? {
+        var ifaddr: UnsafeMutablePointer<ifaddrs>? = nil
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
+        defer { freeifaddrs(ifaddr) }
+
+        for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let ifa = ptr.pointee
+            let flags = Int32(ifa.ifa_flags)
+            guard (flags & IFF_UP) == IFF_UP else { continue }
+            guard (flags & IFF_LOOPBACK) != IFF_LOOPBACK else { continue }
+            guard ifa.ifa_addr.pointee.sa_family == sa_family_t(AF_INET) else { continue }
+
+            var addr = ifa.ifa_addr.pointee
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            let r = getnameinfo(&addr, socklen_t(addr.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
+            guard r == 0, let ip = String(validatingUTF8: host) else { continue }
+
+            let name = String(cString: ifa.ifa_name)
+            if name.hasPrefix("en") { // Prefer Ethernet/WiFi interfaces
+                return ip
+            }
+        }
+        return nil
+    }
+
+    private func calculateSubnetIPs(from ip: String) -> [String] {
+        let components = ip.split(separator: ".")
+        guard components.count == 4 else { return [] }
+
+        let baseIP = "\(components[0]).\(components[1]).\(components[2])."
+        var ips: [String] = []
+
+        // Scan .1 to .254 (excluding .0 and .255 which are network/broadcast)
+        for i in 1...254 {
+            if i != Int(components[3]) ?? 0 { // Exclude our own IP
+                ips.append("\(baseIP)\(i)")
+            }
+        }
+        return ips
+    }
+
+    private func pingAndDiscoverDevice(at ip: String) {
+        // Simple ping to populate ARP table
+        #if os(macOS)
+        triggerARPResolution(ip: ip)
+        #endif
+
+        // Wait a moment for ARP resolution
+        Thread.sleep(forTimeInterval: 0.1)
+
+        // Try to get MAC address
+        if let mac = getMACFromARP(for: ip) {
+            let hostname = "Unknown-\(ip)"
+            Task { [weak self] in
+                guard let self else { return }
+
+                // Check if we already have this device
+                if let existingDevice = await self.repository.findDeviceByIP(ip) {
+                    // Update existing device with MAC if not present
+                    if existingDevice.device.mac == nil {
+                        var updatedDevice = existingDevice.device
+                        updatedDevice.mac = mac
+                        updatedDevice.vendor = self.getVendor(from: mac)
+                        await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
+                        await self.updatePublishedDevices()
+                        await self.applyClassification(for: existingDevice.key)
+                    }
+                } else {
+                    // Create new device
+                    let device = Device(hostname: hostname, ips: [ip], services: [], mac: mac, vendor: self.getVendor(from: mac))
+                    await self.repository.updateDevice(key: hostname, device: device)
+                    await self.updatePublishedDevices()
+                    await self.applyClassification(for: hostname)
+                }
+            }
+            log("Discovered device via ARP: \(ip) -> \(mac)")
+        }
+    }
 
     // MARK: - MAC/Vendor
     private func pingAndGetMAC(for ip: String, hostname: String) {
@@ -260,7 +402,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                     guard let self else { return }
                 guard var device = await self.repository.getDevice(key: hostname) else { return }
                     device.mac = mac
-                    device.vendor = self.getVendor(from: mac)
+                    device.vendor = await MainActor.run { self.getVendor(from: mac) }
                     await self.repository.updateDevice(key: hostname, device: device)
                     await self.updatePublishedDevices()
                     await self.applyClassification(for: hostname)

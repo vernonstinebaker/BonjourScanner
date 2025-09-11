@@ -27,6 +27,10 @@ enum ServiceNameFormatter {
         case lowerType.contains("_sonos._tcp"): return "Sonos"
         case lowerType.contains("_companion-link._tcp"): return "Companion Link"
         case lowerType.contains("_asquic._udp"): return "ASQUIC"
+        case lowerType.contains("_rfb._tcp"): return standardized("VNC", standardPort: 5900)
+        case lowerType.contains("_sftp-ssh._tcp"): return standardized("SFTP", standardPort: 22)
+        case lowerType.contains("_remotepairing._tcp"): return "Remote Pairing"
+        case lowerType.contains("_apple-mobdev2._tcp"): return "Mobile Device"
         case lowerType.contains("_telnet._tcp"): return standardized("Telnet", standardPort: 23)
         case lowerType.contains("_dns._udp"): return standardized("DNS", standardPort: 53)
         case lowerType.contains("_dhcp._udp"): return "DHCP"
