@@ -7,6 +7,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private let networkScanner = NetworkScanner()
     private var classificationService: DeviceClassificationService
     private let persistenceService: PersistenceService
+    private var loggingCoordinator: LoggingCoordinator!
     private let networkInfo = NetworkInfoService()
     private let wildcardBrowser = NetServiceBrowser()
     private var serviceBrowsers: [String: NetServiceBrowser] = [:]
@@ -26,19 +27,22 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         self.classificationService = DeviceClassificationService(repository: repository)
         self.persistenceService = PersistenceService(snapshotStore: snapshotStore, repository: repository)
         super.init()
+        self.loggingCoordinator = LoggingCoordinator(logger: logger) { [weak self] logs in
+            self?.debugLog = logs
+        }
         wildcardBrowser.delegate = self
     }
 
     // MARK: - Controls
     func startBrowsing() {
         guard !isPaused else { return }
-        log("Starting wildcard browse _services._dns-sd._udp")
+        loggingCoordinator.log("Starting wildcard browse _services._dns-sd._udp")
         wildcardBrowser.searchForServices(ofType: "_services._dns-sd._udp", inDomain: "local.")
         if !fallbackStarted { startFallbackBrowsers() }
 
         // Check for VPN and start ARP scanning if needed
         if networkInfo.hasVPN && !arpScanPerformed {
-            log("VPN detected, starting ARP subnet scanning as fallback")
+            loggingCoordinator.log("VPN detected, starting ARP subnet scanning as fallback")
             arpScanPerformed = true
             DispatchQueue.global().asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.scanLocalSubnet()
@@ -59,18 +63,18 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         isPaused = true
         wildcardBrowser.stop()
         serviceBrowsers.values.forEach { $0.stop() }
-        log("Scanning paused")
+        loggingCoordinator.log("Scanning paused")
     }
 
     func resume() {
         guard isPaused else { return }
         isPaused = false
-        log("Resuming scan")
+        loggingCoordinator.log("Resuming scan")
         startBrowsing()
     }
 
     func refresh() {
-        log("Manual refresh")
+        loggingCoordinator.log("Manual refresh")
         Task {
             await repository.clear()
             await updatePublishedDevices()
@@ -116,14 +120,14 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     func saveSnapshot(metadata: [String: String] = [:]) async throws {
         try await persistenceService.saveSnapshot(metadata: metadata)
         let deviceCount = await persistenceService.getSnapshotDeviceCount()
-        log("Snapshot saved with \(deviceCount) devices")
+        loggingCoordinator.log("Snapshot saved with \(deviceCount) devices")
     }
 
     func loadSnapshot() async throws {
         try await persistenceService.loadSnapshot()
         await updatePublishedDevices()
         let deviceCount = await persistenceService.getSnapshotDeviceCount()
-        log("Snapshot loaded with \(deviceCount) devices")
+        loggingCoordinator.log("Snapshot loaded with \(deviceCount) devices")
     }
 
     // MARK: - OUI
@@ -139,7 +143,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             "_sftp-ssh._tcp.", "_companion-link._tcp.", "_remotepairing._tcp.",
             "_apple-mobdev2._tcp.", "_asquic._udp."
         ]
-        log("Fallback browse: \(types.joined(separator: ", "))")
+        loggingCoordinator.log("Fallback browse: \(types.joined(separator: ", "))")
         for t in types where serviceBrowsers[t] == nil {
             let b = NetServiceBrowser()
             b.delegate = self
@@ -148,25 +152,14 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         }
     }
 
-    private func log(_ msg: String) {
-        let stamp = String(format: "%0.3f", Date().timeIntervalSince1970)
-        let line = "[\(stamp)] \(msg)"
-        print(line)
-        Task {
-            await logger.log(line)
-            let logs = await logger.getLogs()
-            DispatchQueue.main.async {
-                self.debugLog = logs
-            }
-        }
-    }
+
 
     // MARK: - Browser Delegate
     func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
         if browser == wildcardBrowser {
             let t = service.name.hasSuffix(".") ? service.name : service.name + "."
             guard serviceBrowsers[t] == nil else { return }
-            log("Discovered type: \(t)")
+            loggingCoordinator.log("Discovered type: \(t)")
             let b = NetServiceBrowser()
             b.delegate = self
             b.searchForServices(ofType: t, inDomain: "local.")
@@ -176,7 +169,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             service.resolve(withTimeout: 5.0)
             if discoveredServices[service.type] == nil { discoveredServices[service.type] = [] }
             discoveredServices[service.type]?.append(service)
-            log("Found instance: \(service.name) \(service.type)")
+            loggingCoordinator.log("Found instance: \(service.name) \(service.type)")
         }
     }
 
@@ -193,11 +186,11 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     }
     func netServiceBrowser(_ browser: NetServiceBrowser, didNotSearch errorDict: [String : NSNumber]) {
         let errorCode = errorDict["NSNetServicesErrorCode"] ?? NSNumber(value: -1)
-        log("Browser failed to search: \(errorCode)")
+        loggingCoordinator.log("Browser failed to search: \(errorCode)")
 
         // If Bonjour fails and we have VPN, ensure ARP scanning is triggered
         if networkInfo.hasVPN && !arpScanPerformed {
-            log("Bonjour search failed with VPN active, triggering ARP scanning")
+            loggingCoordinator.log("Bonjour search failed with VPN active, triggering ARP scanning")
             arpScanPerformed = true
             DispatchQueue.global().async { [weak self] in
                 self?.scanLocalSubnet()
@@ -276,14 +269,14 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                 self?.pingAndGetMAC(for: targetIP, hostname: deviceKey)
             }
         }
-        log("Resolved: \(service.name) -> \(host) :\(service.port)")
+        loggingCoordinator.log("Resolved: \(service.name) -> \(host) :\(service.port)")
     }
     func netService(_ service: NetService, didNotResolve errorDict: [String : NSNumber]) { }
 
     // MARK: - ARP Subnet Scanning
     private func scanLocalSubnet() {
         let subnetIPs = networkScanner.scanLocalSubnet()
-        log("Scanning subnet with \(subnetIPs.count) IPs")
+        loggingCoordinator.log("Scanning subnet with \(subnetIPs.count) IPs")
 
         for ip in subnetIPs {
             DispatchQueue.global().async { [weak self] in
@@ -325,7 +318,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                 await self.applyClassification(for: hostname)
             }
         }
-        log("Discovered device via ARP: \(ip) -> \(discovery.mac ?? "unknown")")
+        loggingCoordinator.log("Discovered device via ARP: \(ip) -> \(discovery.mac ?? "unknown")")
     }
 
     // MARK: - MAC/Vendor
