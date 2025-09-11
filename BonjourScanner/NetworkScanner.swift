@@ -105,21 +105,28 @@ public class NetworkScanner {
 
     /// Gets MAC address for an IP address, triggering ARP resolution if needed
     public func getMAC(for ip: String) throws -> String? {
+        print("DEBUG: getMAC called for IP: \(ip)")
         guard !ip.contains(":") else {
+            print("DEBUG: Skipping IPv6 address: \(ip)")
             throw BonjourScannerError.macLookupFailed(ip: ip)
         }
 
         // First try to get existing ARP entry
+        print("DEBUG: Trying to get existing ARP entry for \(ip)")
         if let mac = try getMACFromARP(for: ip) {
+            print("DEBUG: Found existing MAC for \(ip): \(mac)")
             return mac
         }
 
         // If no entry exists, trigger ARP resolution
         #if os(macOS)
+        print("DEBUG: No existing ARP entry, triggering ARP resolution for \(ip)")
         triggerARPResolution(ip: ip)
 
         // Wait for ARP resolution and try again
+        print("DEBUG: Waiting 2 seconds for ARP resolution...")
         Thread.sleep(forTimeInterval: 2.0)
+        print("DEBUG: Retrying ARP lookup after resolution")
         return try getMACFromARP(for: ip)
         #else
         throw BonjourScannerError.macLookupFailed(ip: ip)
@@ -154,6 +161,7 @@ public class NetworkScanner {
     /// Gets MAC address from ARP table for the given IP
     private func getMACFromARP(for ip: String) throws -> String? {
         #if os(macOS)
+        print("DEBUG: Executing ARP command for IP: \(ip)")
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/usr/sbin/arp")
         proc.arguments = ["-n", ip]
@@ -165,10 +173,13 @@ public class NetworkScanner {
             proc.waitUntilExit()
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             guard let out = String(data: data, encoding: .utf8) else {
+                print("DEBUG: Failed to read ARP command output")
                 throw BonjourScannerError.arpCommandFailed(output: "Unable to read command output")
             }
+            print("DEBUG: ARP command exit code: \(proc.terminationStatus)")
             return try parseMAC(from: out)
         } catch {
+            print("DEBUG: ARP command execution failed: \(error.localizedDescription)")
             throw BonjourScannerError.arpCommandFailed(output: error.localizedDescription)
         }
         #else
@@ -178,7 +189,10 @@ public class NetworkScanner {
 
     /// Parses MAC address from arp command output
     private func parseMAC(from output: String) throws -> String? {
-        guard !output.contains("incomplete") else { return nil }
+        guard !output.contains("incomplete") else {
+            print("DEBUG: ARP output contains 'incomplete', no MAC available")
+            return nil
+        }
 
         // Look for MAC address pattern anywhere in the output
         // Allow 1-2 hex characters per octet to handle cases like "0" instead of "00"
@@ -186,12 +200,17 @@ public class NetworkScanner {
         let nsString = output as NSString
         let matches = macRegex.matches(in: output, options: [], range: NSRange(location: 0, length: nsString.length))
 
+        print("DEBUG: ARP output: '\(output)'")
+        print("DEBUG: Found \(matches.count) MAC address matches")
+
         if let firstMatch = matches.first {
             let macAddress = nsString.substring(with: firstMatch.range)
+            print("DEBUG: Extracted MAC address: '\(macAddress)'")
             return macAddress
         }
 
         // If we can't parse it, but the output doesn't contain "incomplete", return nil
+        print("DEBUG: No MAC address found in ARP output")
         return nil
 
         throw BonjourScannerError.arpCommandFailed(output: output)
