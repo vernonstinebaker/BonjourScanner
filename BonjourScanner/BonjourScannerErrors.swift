@@ -4,7 +4,7 @@
 import Foundation
 
 /// Comprehensive error types for the BonjourScanner system
-public enum BonjourScannerError: LocalizedError {
+public enum BonjourScannerError: LocalizedError, Equatable {
     // MARK: - Network Scanner Errors
     case networkInterfaceNotFound
     case arpResolutionFailed(ip: String)

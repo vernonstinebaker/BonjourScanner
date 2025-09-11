@@ -406,14 +406,8 @@ final class NetworkInfoService: ObservableObject {
             }
         }
 
-        // Prefer VPN IP when VPN is active, otherwise prefer local interfaces
-        if !vpn.isEmpty {
-            // Sort VPN interfaces by name for consistency
-            vpn.sort { $0.0 < $1.0 }
-            return vpn.first?.1
-        }
-
-        // Prefer en0 explicitly, then other en*, then eth*, then others
+        // Prefer local interfaces over VPN, even when VPN is active
+        // Prefer en0 explicitly, then other en*, then eth*, then others, then VPN as last resort
         wifi.sort { (a,b) in
             if a.0 == "en0" { return true }
             if b.0 == "en0" { return false }
@@ -423,6 +417,11 @@ final class NetworkInfoService: ObservableObject {
         if let chosen = wifi.first { return chosen.1 }
         if let chosen = ethernet.first { return chosen.1 }
         if let chosen = others.first { return chosen.1 }
+        // Only use VPN as fallback if no local interfaces are available
+        if !vpn.isEmpty {
+            vpn.sort { $0.0 < $1.0 }
+            return vpn.first?.1
+        }
         return nil
     }
 

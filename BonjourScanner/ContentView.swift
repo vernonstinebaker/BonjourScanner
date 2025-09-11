@@ -46,13 +46,17 @@ struct ContentView: View {
                                     .padding(.top, 40)
                             }
                         }
-                        ForEach(displayDevices.keys.sorted(), id: \.self) { key in
-                            if let device = displayDevices[key] {
-                                DeviceCardView(scanner: scanner, device: device, accentGreen: accentGreen, cardBackground: cardBackground)
-                                    .padding(.horizontal)
-                                    .onTapGesture { selectedDeviceKey = key }
-                            }
-                        }
+                         ForEach(displayDevices.keys.sorted { key1, key2 in
+                             let ip1 = displayDevices[key1]?.bestDisplayIP ?? ""
+                             let ip2 = displayDevices[key2]?.bestDisplayIP ?? ""
+                             return ip1 < ip2
+                         }, id: \.self) { key in
+                             if let device = displayDevices[key] {
+                                 DeviceCardView(scanner: scanner, device: device, accentGreen: accentGreen, cardBackground: cardBackground)
+                                     .padding(.horizontal)
+                                     .onTapGesture { selectedDeviceKey = key }
+                             }
+                         }
                         Color.clear.frame(height: 140)
                     }.padding(.top, 6)
                 }
@@ -349,9 +353,9 @@ fileprivate struct DeviceCardView: View {
                     .fill(LinearGradient(colors: [Color(red: 6/255, green: 42/255, blue: 40/255), Color(red: 10/255, green: 28/255, blue: 32/255)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 70, height: 70)
                     .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 6)
-                Image(systemName: "wifi")
-                    .foregroundColor(accentGreen)
-                    .font(.system(size: 30, weight: .semibold))
+                 Image(systemName: iconName)
+                     .foregroundColor(accentGreen)
+                     .font(.system(size: 30, weight: .semibold))
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(cleanHostname)
@@ -381,6 +385,28 @@ fileprivate struct DeviceCardView: View {
         .padding(18)
         .background(RoundedRectangle(cornerRadius: 24).fill(cardBackground))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.035), lineWidth: 1))
+    }
+
+    private var iconName: String {
+        let type = device.deviceType?.lowercased() ?? ""
+        switch true {
+        case type.contains("homepod"): return "homepod"
+        case type.contains("iphone"): return "iphone"
+        case type.contains("ipad"): return "ipad"
+        case type.contains("macbook"): return "laptopcomputer"
+        case type.contains("imac"): return "desktopcomputer"
+        case type.contains("mac mini"): return "macmini"
+        case type.contains("apple tv"): return "appletv"
+        case type.contains("router") || type.contains("gateway"): return "wifi.router"
+        case type.contains("printer"): return "printer"
+        case type.contains("tv") || type.contains("television"): return "tv"
+        case type.contains("speaker") || type.contains("audio"): return "speaker.wave.2"
+        case type.contains("camera"): return "camera"
+        case type.contains("phone"): return "phone"
+        case type.contains("computer") || type.contains("pc"): return "desktopcomputer"
+        case type.contains("laptop"): return "laptopcomputer"
+        default: return "wifi"
+        }
     }
 
     private var servicePills: some View {

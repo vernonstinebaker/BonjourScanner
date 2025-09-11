@@ -50,12 +50,13 @@ struct DeviceClassifier {
         case lowerHostname.contains("macbook air") || (lowerHostname.contains("macbook") && lowerHostname.contains("air")): return Classification(type: "MacBook Air", confidence: .high, reason: "Hostname contains macbook air")
         case lowerHostname.contains("macbook pro"): return Classification(type: "MacBook Pro", confidence: .high, reason: "Hostname contains macbook pro")
         case lowerHostname.contains("macbook"): return Classification(type: "MacBook", confidence: .high, reason: "Hostname contains macbook")
-        case lowerHostname.contains("mac-mini") || lowerHostname.contains("mac mini") || lowerHostname.contains("mini"): return Classification(type: "Mac Mini", confidence: .medium, reason: "Hostname contains mini")
         case lowerHostname.contains("imac"): return Classification(type: "iMac", confidence: .high, reason: "Hostname contains imac")
         case lowerHostname.contains("iphone"): return Classification(type: "iPhone", confidence: .high, reason: "Hostname contains iphone")
         case lowerHostname.contains("ipad"): return Classification(type: "iPad", confidence: .high, reason: "Hostname contains ipad")
         case lowerHostname.contains("apple-tv") || lowerHostname.contains("appletv"): return Classification(type: "Apple TV", confidence: .medium, reason: "Hostname contains appletv")
         case lowerHostname.contains("homepod"): return Classification(type: "HomePod", confidence: .medium, reason: "Hostname contains homepod")
+        case lowerHostname.contains("mac-mini") || lowerHostname.contains("mac mini"): return Classification(type: "Mac Mini", confidence: .high, reason: "Hostname contains mac mini")
+        case lowerHostname.contains("mini"): return Classification(type: "Mac Mini", confidence: .medium, reason: "Hostname contains mini")
         case lowerHostname.contains("raspberrypi") || lowerHostname.contains("raspberry-pi"): return Classification(type: "Raspberry Pi", confidence: .medium, reason: "Hostname matches raspberry pattern")
         default: break
         }

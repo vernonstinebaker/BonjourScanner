@@ -21,6 +21,10 @@ Self-contained execution plan. After each discrete step: implement → build (no
 | Step 3 | 2025-09-11 | Removed multicast entitlement to fix build issues; cleaned up SSID debugging from UI; fixed button colors; deleted unnecessary files. |
 | Step 4 | 2025-09-11 | **Device Model Extraction**: Extracted Device, DeviceTypeConfidence, Classification to dedicated Device.swift file; fixed all references across codebase; build verified successful. |
 | Step 5 | 2025-09-11 | **MAC Address Display Fix**: Fixed vendor lookup error handling to display MAC addresses even when OUI lookup fails; added comprehensive debug logging; added tests for MAC functionality; build verified successful. |
+| Step 6 | 2025-09-11 | **Device Classification Fix**: Fixed iPad Mini misclassification as Mac Mini by reordering hostname matching logic; added specific Mac Mini detection; improved device type accuracy. |
+| Step 7 | 2025-09-11 | **Dynamic Device Icons**: Updated device card icons to dynamically reflect device types (HomePod, router, printer, etc.) based on classification; enhanced visual identification. |
+| Step 8 | 2025-09-11 | **Network IP Display Fix**: Modified primary IP selection to prefer local interfaces over VPN; ensures local network IP displays instead of VPN IP. |
+| Step 9 | 2025-09-11 | **IP Address Sorting**: Added default sorting of device list by IP address for better organization and consistency. |
 
 ## 3. Current Sprint (Steps 1–4)
 | Step | Goal | Status | Acceptance Criteria |
@@ -30,6 +34,10 @@ Self-contained execution plan. After each discrete step: implement → build (no
 | 3 | Finalize separation + baseline tests | DONE | Classifier centralized; formatter authoritative; unit tests pass. |
 | 4 | Maintain living roadmap | DONE | Updated after each step. |
 | 5 | Fix MAC address display | DONE | MAC addresses now display even when vendor lookup fails; added comprehensive tests and debug logging. |
+| 6 | Fix device classification | DONE | iPad Mini no longer misclassified as Mac Mini; improved hostname matching logic. |
+| 7 | Add dynamic device icons | DONE | Device cards now show appropriate icons based on device type classification. |
+| 8 | Fix network IP display | DONE | Local IP now displays instead of VPN IP when both are available. |
+| 9 | Add IP address sorting | DONE | Device list sorted by IP address by default for better organization. |
 
 ## 3.5 Deferred Issues (To Revisit Later)
 | Issue | Status | Notes |
