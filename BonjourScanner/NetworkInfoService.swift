@@ -32,6 +32,14 @@ final class NetworkInfoService: ObservableObject {
     private let queue = DispatchQueue(label: "NetworkInfoService.queue")
     private var ticker: AnyCancellable?
 
+    // Performance optimization: cache results to reduce redundant operations
+    private var lastUpdateTime: Date = Date.distantPast
+    private var cachedSSID: String?
+    private var cachedPrimaryIP: String?
+    private var cachedNetworkStatus: String?
+    private var cachedHasVPN: Bool?
+    private let cacheValidityDuration: TimeInterval = 30 // 30 seconds
+
     init(refreshInterval: TimeInterval = 15) {
         Task { @MainActor in self.update() }
         monitor = NWPathMonitor()
@@ -47,7 +55,26 @@ final class NetworkInfoService: ObservableObject {
     }
 
     private func update() {
-        print("🔥 NetworkInfoService: update() called!")
+        let now = Date()
+        let timeSinceLastUpdate = now.timeIntervalSince(lastUpdateTime)
+
+        // Performance optimization: use cached values if recent
+        if timeSinceLastUpdate < cacheValidityDuration,
+           let cachedSSID = cachedSSID,
+           let cachedIP = cachedPrimaryIP,
+           let cachedStatus = cachedNetworkStatus,
+           let cachedVPN = cachedHasVPN {
+
+            // Update published values from cache (no logging for cached updates)
+            ssid = cachedSSID
+            primaryIPAddress = cachedIP
+            networkStatus = cachedStatus
+            hasVPN = cachedVPN
+            return
+        }
+
+        // Only log actual updates, not cached ones
+        print("🔥 NetworkInfoService: update() called! (cache expired)")
         var statusUpdates: [String] = []
 
         #if os(macOS)
@@ -135,8 +162,17 @@ final class NetworkInfoService: ObservableObject {
 
         statusUpdates.append(vpnDetected ? "VPN: Active" : "VPN: None")
 
+        let finalStatus = statusUpdates.joined(separator: " • ")
+
         DispatchQueue.main.async {
-            self.networkStatus = statusUpdates.joined(separator: " • ")
+            self.networkStatus = finalStatus
+
+            // Cache the results for performance optimization
+            self.cachedSSID = self.ssid
+            self.cachedPrimaryIP = self.primaryIPAddress
+            self.cachedNetworkStatus = finalStatus
+            self.cachedHasVPN = self.hasVPN
+            self.lastUpdateTime = Date()
         }
     }
 

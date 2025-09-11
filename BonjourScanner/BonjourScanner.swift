@@ -28,6 +28,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     // Performance optimization: batch UI updates
     private var pendingUpdates: [String: Device] = [:]
     private var updateWorkItem: DispatchWorkItem?
+    private var lastUIUpdateTime: Date = Date()
 
     // Offline mode: periodic save timer
     private var offlineSaveTimer: Timer?
@@ -118,27 +119,43 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             guard let scanner else { throw BonjourScannerError.unknownError(description: "Scanner deallocated") }
             guard !scanner.isPaused else { return }
 
-            scanner.loggingCoordinator.log("Starting wildcard browse _services._dns-sd._udp")
+            // PHASE 1: FAST - Start Bonjour discovery immediately
+            scanner.loggingCoordinator.log("🚀 PHASE 1: Starting Bonjour discovery")
             scanner.wildcardBrowser.searchForServices(ofType: "_services._dns-sd._udp", inDomain: "local.")
             if !scanner.fallbackStarted { scanner.startFallbackBrowsers() }
 
-            // Performance optimization: move ARP scanning to dedicated network queue
+            // PHASE 2: FAST - Read ARP table immediately (system call, very fast)
             if !scanner.arpScanPerformed {
-                scanner.loggingCoordinator.log("Starting ARP subnet scanning to discover device MAC addresses")
+                scanner.loggingCoordinator.log("⚡ PHASE 2: Reading ARP table for existing MAC addresses")
                 scanner.arpScanPerformed = true
-                 scanner.networkQueue.asyncAfter(deadline: .now() + 1) { [weak scanner] in
-                     Task { @MainActor in
-                         scanner?.scanLocalSubnet()
-                     }
-                 }
+                scanner.networkQueue.async { [weak scanner] in
+                    Task { @MainActor in
+                        scanner?.readARPTableForExistingDevices()
+                    }
+                }
             }
 
-            try await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
+            // PHASE 3: MEDIUM - Schedule subnet scanning (network I/O, background)
+            scanner.networkQueue.asyncAfter(deadline: .now() + 2) { [weak scanner] in
+                Task { @MainActor in
+                    scanner?.loggingCoordinator.log("🔍 PHASE 3: Starting subnet ARP scanning")
+                    scanner?.scanLocalSubnet()
+                }
+            }
+
+            // Brief pause to let initial Bonjour discovery start
+            try await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+
+            // Check if we have any devices yet
             let devices = await scanner.repository.getDevices()
-            if devices.isEmpty { scanner.startFallbackBrowsers() }
+            if devices.isEmpty {
+                scanner.loggingCoordinator.log("ℹ️ No devices found yet, continuing discovery...")
+            } else {
+                scanner.loggingCoordinator.log("✅ Found \(devices.count) devices from initial discovery")
+            }
         }
 
-        var description: String { "Start device discovery and scanning" }
+        var description: String { "Start optimized device discovery sequence" }
     }
 
     /// Pause scanning command
@@ -291,16 +308,22 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private func scheduleUIUpdate() async {
         updateWorkItem?.cancel()
 
+        // Rate limiting: don't update UI more than once per 500ms during heavy discovery
+        let now = Date()
+        let timeSinceLastUpdate = now.timeIntervalSince(lastUIUpdateTime)
+        let delay: TimeInterval = timeSinceLastUpdate < 0.5 ? 0.5 : 0.2
+
         let workItem = DispatchWorkItem { [weak self] in
             Task { [weak self] in
+                self?.lastUIUpdateTime = Date()
                 await self?.updatePublishedDevices()
             }
         }
 
         updateWorkItem = workItem
 
-        // Delay update by 100ms to batch multiple rapid updates
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: workItem)
+        // Delay update to batch multiple rapid updates and prevent UI freezing
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
     }
 
     func getDevice(_ key: String) async -> Device? {
@@ -598,6 +621,65 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     }
     func netService(_ service: NetService, didNotResolve errorDict: [String : NSNumber]) { }
 
+    // MARK: - ARP Table Reading (Fast)
+    private func readARPTableForExistingDevices() {
+        let arpTable = networkScanner.getARPTable()
+        var updatedCount = 0
+
+        // Get current devices
+        Task {
+            let currentDevices = await repository.getDevices()
+
+            for (ipString, macString) in arpTable {
+                // Check if we have a device with this IP
+                if let existingDevice = await repository.findDeviceByIP(ipString) {
+                    var updatedDevice = existingDevice.device
+
+                    // Only update if MAC is missing or different
+                    if updatedDevice.mac == nil || updatedDevice.mac != macString {
+                        updatedDevice.mac = macString
+
+                        // Update device immediately with MAC (vendor lookup happens in background)
+                        await repository.updateDevice(key: existingDevice.key, device: updatedDevice)
+
+                        // Move vendor lookup to background
+                        let macForVendor = macString
+                        let deviceKeyForVendor = existingDevice.key
+                        processingQueue.async { [weak self] in
+                            guard let self else { return }
+                            do {
+                                if let vendor = try self.networkScanner.getVendor(from: macForVendor) {
+                                    Task { @MainActor in
+                                        if var deviceToUpdate = await self.repository.getDevice(key: deviceKeyForVendor) {
+                                            deviceToUpdate.vendor = vendor
+                                            await self.repository.updateDevice(key: deviceKeyForVendor, device: deviceToUpdate)
+                                            await self.updatePublishedDevices()
+                                        }
+                                    }
+                                }
+                            } catch {
+                                // Vendor lookup failed - normal for many MACs
+                            }
+                        }
+                        updatedCount += 1
+
+                        // Log only for significant updates
+                        if existingDevice.device.mac == nil {
+                            loggingCoordinator.log("🔗 Updated \(existingDevice.key) with MAC \(macString)")
+                        }
+                    }
+                }
+            }
+
+            if updatedCount > 0 {
+                loggingCoordinator.log("✅ ARP table scan: updated \(updatedCount) devices with MAC addresses")
+                await updatePublishedDevices()
+            } else if !arpTable.isEmpty {
+                loggingCoordinator.log("ℹ️ ARP table scan: \(arpTable.count) entries found, no new MAC updates needed")
+            }
+        }
+    }
+
     // MARK: - ARP Subnet Scanning
     private func scanLocalSubnet() {
         do {
@@ -637,71 +719,78 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
 
       private func pingAndDiscoverDevice(at ip: String) {
-          // Reduced logging - only log successful discoveries or errors
-          let hostname = "Unknown-\(ip)"
+           // Reduced logging - only log successful discoveries or significant errors
+           let hostname = "Unknown-\(ip)"
 
-          // Try to discover device via network scanner
-          do {
-              let discovery = try networkScanner.discoverDevice(at: ip)
+           // Try to discover device via network scanner
+           do {
+               let discovery = try networkScanner.discoverDevice(at: ip)
 
-             Task { [weak self] in
-                 guard let self else {
-                     print("DEBUG: Self is nil in ARP discovery task")
-                     return
-                 }
-
-                  do {
-                      // Check if we already have this device
-                      if let existingDevice = await self.repository.findDeviceByIP(ip) {
-                          // Update existing device with MAC if not present
-                          if existingDevice.device.mac == nil {
-                              var updatedDevice = existingDevice.device
-                              updatedDevice.mac = discovery.mac
-                              updatedDevice.vendor = discovery.vendor
-                              await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
-                              await self.updatePublishedDevices()
-                              try await self.applyClassification(for: existingDevice.key)
-                          }
-                      } else {
-                          // Create new device
-                          let device = Device(hostname: hostname, ips: [ip], services: [], mac: discovery.mac, vendor: discovery.vendor)
-                          await self.repository.updateDevice(key: hostname, device: device)
-                          await self.updatePublishedDevices()
-                          try await self.applyClassification(for: hostname)
-
-                          // Only log new device creation for local network or significant discoveries
-                          if ip.hasPrefix("192.168.") || ip.hasPrefix("10.") {
-                              loggingCoordinator.log("DEBUG: New device discovered via ARP: '\(hostname)' at '\(ip)'")
-                          }
-                      }
-                 } catch {
-                     self.loggingCoordinator.log("DEBUG: Device classification failed for hostname='\(hostname)': \(error.localizedDescription)")
-                 }
-             }
-         } catch {
-             loggingCoordinator.log("DEBUG: ARP discovery failed for IP='\(ip)': \(error.localizedDescription)")
-             if let bonjourError = error as? BonjourScannerError {
-                 #if os(iOS)
-                 // Don't show error banner for ARP failures on iOS since ARP is not available
-                  if case .macLookupFailed = bonjourError {
-                      // Silently ignore ARP failures on iOS
-                  } else {
-                      DispatchQueue.main.async {
-                          self.currentError = bonjourError
-                      }
+              Task { [weak self] in
+                  guard let self else {
+                      print("DEBUG: Self is nil in ARP discovery task")
+                      return
                   }
-                  #else
-                  // On macOS, only show actual ARP command failures, not parsing errors
-                  if case .arpCommandFailed = bonjourError {
-                      DispatchQueue.main.async {
-                          self.currentError = bonjourError
-                      }
+
+                   do {
+                       // Check if we already have this device
+                       if let existingDevice = await self.repository.findDeviceByIP(ip) {
+                           // Update existing device with MAC if not present
+                           if existingDevice.device.mac == nil {
+                               var updatedDevice = existingDevice.device
+                               updatedDevice.mac = discovery.mac
+                               updatedDevice.vendor = discovery.vendor
+                               await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
+                               await self.updatePublishedDevices()
+                               try await self.applyClassification(for: existingDevice.key)
+
+                               // Log successful MAC updates for existing devices
+                               loggingCoordinator.log("🔗 ARP: Updated \(existingDevice.key) with MAC \(discovery.mac ?? "unknown")")
+                           }
+                       } else {
+                           // Create new device
+                           let device = Device(hostname: hostname, ips: [ip], services: [], mac: discovery.mac, vendor: discovery.vendor)
+                           await self.repository.updateDevice(key: hostname, device: device)
+                           await self.updatePublishedDevices()
+                           try await self.applyClassification(for: hostname)
+
+                           // Log new device discoveries
+                           loggingCoordinator.log("🆕 ARP: New device '\(hostname)' at '\(ip)' - MAC: \(discovery.mac ?? "unknown")")
+                       }
+                  } catch {
+                      // Only log classification failures, not ARP failures
+                      loggingCoordinator.log("⚠️ Classification failed for '\(hostname)': \(error.localizedDescription)")
                   }
-                  // Other errors (like arpResolutionFailed) are logged but not shown to user
-                  #endif
-             }
-         }
-     }
+              }
+          } catch {
+              // Significantly reduced logging for ARP failures - only log if it's not the expected case
+              let errorDesc = error.localizedDescription
+              if !errorDesc.contains("Failed to resolve ARP") && !errorDesc.contains("Device may be offline") {
+                  loggingCoordinator.log("⚠️ ARP discovery error for \(ip): \(errorDesc)")
+              }
+
+              if let bonjourError = error as? BonjourScannerError {
+                  #if os(iOS)
+                  // Don't show error banner for ARP failures on iOS since ARP is not available
+                   if case .macLookupFailed = bonjourError {
+                       // Silently ignore ARP failures on iOS
+                   } else {
+                       DispatchQueue.main.async {
+                           self.currentError = bonjourError
+                       }
+                   }
+                   #else
+                   // On macOS, only show actual ARP command failures, not parsing errors
+                   if case .arpCommandFailed = bonjourError {
+                       DispatchQueue.main.async {
+                           self.currentError = bonjourError
+                       }
+                   }
+                   // Other errors (like arpResolutionFailed) are logged but not shown to user
+                   #endif
+              }
+          }
+      }
 
      // MARK: - MAC/Vendor
       private func pingAndGetMAC(for ip: String, hostname: String) {
@@ -745,13 +834,28 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                            return
                        }
 
-                       // Set MAC and vendor
-                       device.mac = mac
-                       do {
-                           device.vendor = try self.networkScanner.getVendor(from: mac)
-                       } catch {
-                           device.vendor = nil
-                       }
+                        // Set MAC and vendor
+                        device.mac = mac
+
+                        // Move vendor lookup to background to avoid blocking UI
+                        let macForVendor = mac
+                        self.processingQueue.async { [weak self] in
+                            guard let self else { return }
+                            do {
+                                if let vendor = try self.networkScanner.getVendor(from: macForVendor) {
+                                    Task { @MainActor in
+                                        // Update device with vendor info
+                                        var updatedDevice = await self.repository.getDevice(key: deviceKey) ?? device
+                                        updatedDevice.vendor = vendor
+                                        await self.repository.updateDevice(key: deviceKey, device: updatedDevice)
+                                        await self.updatePublishedDevices()
+                                    }
+                                }
+                            } catch {
+                                // Vendor lookup failed - this is expected for many MACs
+                                // Don't log these failures as they're normal
+                            }
+                        }
 
                        await self.repository.updateDevice(key: deviceKey, device: device)
                        await self.updatePublishedDevices()

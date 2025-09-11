@@ -32,10 +32,11 @@ struct ContentView: View {
                 header
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        let displayDevices = devicesViewModel.devices.isEmpty && devicesViewModel.isOfflineMode ?
-                            devicesViewModel.offlineDevices : devicesViewModel.devices
+                         // Use filtered devices if we have live devices, otherwise use offline devices
+                         let effectiveDevices = devicesViewModel.devices.isEmpty && devicesViewModel.isOfflineMode ?
+                             devicesViewModel.offlineDevices : devicesViewModel.filteredDevices
 
-                        if devicesViewModel.filteredDevices.isEmpty {
+                         if effectiveDevices.isEmpty {
                             if devicesViewModel.isOfflineMode {
                                 Text("No offline devices available")
                                     .foregroundStyle(.secondary)
@@ -49,15 +50,15 @@ struct ContentView: View {
                                     .foregroundStyle(.secondary)
                                     .padding(.top, 40)
                             }
-                        } else {
-                            ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
-                                if let device = devicesViewModel.filteredDevices[key] {
-                                    DeviceCardView(scanner: scanner, device: device, accentGreen: accentGreen, cardBackground: cardBackground)
-                                        .padding(.horizontal)
-                                        .onTapGesture { selectedDeviceKey = key }
-                                }
-                            }
-                        }
+                         } else {
+                             ForEach(effectiveDevices.keys.sorted(), id: \.self) { key in
+                                 if let device = effectiveDevices[key] {
+                                     DeviceCardView(scanner: scanner, device: device, accentGreen: accentGreen, cardBackground: cardBackground)
+                                         .padding(.horizontal)
+                                         .onTapGesture { selectedDeviceKey = key }
+                                 }
+                             }
+                         }
                         Color.clear.frame(height: 140)
                     }.padding(.top, 6)
                 }
@@ -218,14 +219,14 @@ struct ContentView: View {
             Rectangle().fill(Color.white.opacity(0.03)).frame(height: 1)
                 .padding(.horizontal, 6).padding(.bottom, 8)
             HStack(spacing: 0) {
-                let displayDevices = devicesViewModel.devices.isEmpty && devicesViewModel.isOfflineMode ?
-                    devicesViewModel.offlineDevices : devicesViewModel.devices
-                let deviceCount = displayDevices.count
-                let onlineCount = displayDevices.values.filter { !$0.ips.isEmpty }.count
-                let serviceCount = displayDevices.values.reduce(0) { partial, device in
-                    let uniqueNames = Set(device.services.map { $0.displayName })
-                    return partial + uniqueNames.count
-                }
+                 let effectiveDevices = devicesViewModel.devices.isEmpty && devicesViewModel.isOfflineMode ?
+                     devicesViewModel.offlineDevices : devicesViewModel.devices
+                 let deviceCount = effectiveDevices.count
+                 let onlineCount = effectiveDevices.values.filter { !$0.ips.isEmpty }.count
+                 let serviceCount = effectiveDevices.values.reduce(0) { partial, device in
+                     let uniqueNames = Set(device.services.map { $0.displayName })
+                     return partial + uniqueNames.count
+                 }
 
                 StatView(number: deviceCount, title: devicesViewModel.isOfflineMode ? "Offline" : "Devices", accentGreen: accentGreen).frame(maxWidth: .infinity)
                 Divider().background(Color.white.opacity(0.03)).frame(height: 60)
@@ -307,26 +308,26 @@ struct ContentView: View {
                 }
 
                 List {
-                    ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
-                        if let device = devicesViewModel.devices[key] {
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(device.hostname).font(.headline)
-                                    if let ip = device.bestDisplayIP { Text(ip).font(.caption).foregroundColor(.gray) }
-                                    if let type = device.deviceType { Text(type).font(.caption2).foregroundColor(.secondary) }
-                                }
-                                Spacer()
-                                if let vendor = device.vendor {
-                                    Text(vendor).font(.caption).foregroundColor(.secondary)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                isSearchPresented = false
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { selectedDeviceKey = key }
-                            }
-                        }
-                    }
+                     ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
+                         if let device = devicesViewModel.filteredDevices[key] {
+                             HStack {
+                                 VStack(alignment: .leading) {
+                                     Text(device.hostname).font(.headline)
+                                     if let ip = device.bestDisplayIP { Text(ip).font(.caption).foregroundColor(.gray) }
+                                     if let type = device.deviceType { Text(type).font(.caption2).foregroundColor(.secondary) }
+                                 }
+                                 Spacer()
+                                 if let vendor = device.vendor {
+                                     Text(vendor).font(.caption).foregroundColor(.secondary)
+                                 }
+                             }
+                             .contentShape(Rectangle())
+                             .onTapGesture {
+                                 isSearchPresented = false
+                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { selectedDeviceKey = key }
+                             }
+                         }
+                     }
                 }
             }
             .navigationTitle("Search & Filter")

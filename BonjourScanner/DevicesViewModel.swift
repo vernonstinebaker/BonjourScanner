@@ -8,7 +8,7 @@ class DevicesViewModel: ObservableObject {
     @Published var searchText = ""
     @Published var selectedDeviceType: String?
     @Published var selectedVendor: String?
-    @Published var sortOption: SortOption = .hostname
+    @Published var sortOption: SortOption = .ipAddress
     @Published var sortAscending = true
 
     // Offline mode properties
@@ -20,6 +20,7 @@ class DevicesViewModel: ObservableObject {
     private var cachedFilteredDevices: [String: Device]?
     private var cachedFilteredKeys: [String]?
     private var cacheInvalidationToken: UUID?
+    private var cacheInvalidationWorkItem: DispatchWorkItem?
 
     private let iCloudStore = ICloudKeyValueStore.shared
     private let localStorageKey = "localDevices"
@@ -29,10 +30,12 @@ class DevicesViewModel: ObservableObject {
         self.iCloudAvailable = iCloudStore.isICloudAvailable
         self.lastSyncDate = iCloudStore.lastSyncDate
 
-        // Performance optimization: observe device changes to invalidate cache
-        scanner.objectWillChange.sink { [weak self] _ in
-            self?.invalidateCache()
-        }.store(in: &cancellables)
+        // Performance optimization: observe device changes with debounced cache invalidation
+        scanner.objectWillChange
+            .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.scheduleCacheInvalidation()
+            }.store(in: &cancellables)
 
         // Observe device changes to save offline data
         scanner.$devices.sink { [weak self] devices in
@@ -67,6 +70,18 @@ class DevicesViewModel: ObservableObject {
         cachedDeviceTypes = nil
         cachedVendors = nil
         cacheInvalidationToken = UUID()
+    }
+
+    // Performance optimization: debounced cache invalidation
+    private func scheduleCacheInvalidation() {
+        cacheInvalidationWorkItem?.cancel()
+
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.invalidateCache()
+        }
+
+        cacheInvalidationWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: workItem)
     }
 
     // MARK: - Filtering and Search

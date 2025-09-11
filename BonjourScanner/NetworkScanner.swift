@@ -301,11 +301,17 @@ public class NetworkScanner: NetworkScannerProtocol {
         // If no entry exists, trigger ARP resolution
         triggerARPResolution(ip: ip)
 
-        // Wait for ARP resolution with multiple attempts
-        for _ in 1...3 {
-            Thread.sleep(forTimeInterval: 0.3)
+        // Wait for ARP resolution with multiple attempts and increasing delays
+        let delays: [TimeInterval] = [0.2, 0.5, 1.0]
+        for (index, delay) in delays.enumerated() {
+            Thread.sleep(forTimeInterval: delay)
             if let mac = try getMACFromARP(for: ip) {
                 return mac
+            }
+
+            // On the second attempt, try a more aggressive ping
+            if index == 1 {
+                triggerARPResolutionAggressive(ip: ip)
             }
         }
 
@@ -325,6 +331,36 @@ public class NetworkScanner: NetworkScannerProtocol {
         do {
             try proc.run()
             // Don't wait for completion, just let it run in background
+        } catch {
+            // Silently fail
+        }
+        #endif
+    }
+
+    /// Triggers more aggressive ARP resolution for stubborn devices
+    private func triggerARPResolutionAggressive(ip: String) {
+        #if os(macOS)
+        // Try multiple approaches to trigger ARP resolution
+
+        // 1. Send multiple pings with shorter timeout
+        let proc1 = Process()
+        proc1.executableURL = URL(fileURLWithPath: "/sbin/ping")
+        proc1.arguments = ["-c", "3", "-W", "200", ip] // Send 3 packets with 200ms timeout
+
+        // 2. Try using arping if available (more direct ARP)
+        let proc2 = Process()
+        proc2.executableURL = URL(fileURLWithPath: "/usr/sbin/arping")
+        proc2.arguments = ["-c", "2", "-w", "1", ip] // Send 2 ARP requests with 1 second timeout
+
+        proc1.standardOutput = Pipe()
+        proc1.standardError = Pipe()
+        proc2.standardOutput = Pipe()
+        proc2.standardError = Pipe()
+
+        do {
+            try proc1.run()
+            // Try arping if available, but don't fail if it's not
+            try? proc2.run()
         } catch {
             // Silently fail
         }
@@ -352,8 +388,51 @@ public class NetworkScanner: NetworkScannerProtocol {
         if let mac = table[targetIP] {
             return mac.description
         } else {
-            return nil
+            // Also try alternative ARP lookup using command line as fallback
+            return try getMACFromARPCommand(ip: ip)
         }
+    }
+
+    /// Fallback MAC lookup using arp command line tool
+    private func getMACFromARPCommand(ip: String) throws -> String? {
+        #if os(macOS)
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/sbin/arp")
+        proc.arguments = ["-n", ip] // -n prevents DNS lookups
+
+        let pipe = Pipe()
+        proc.standardOutput = pipe
+        proc.standardError = Pipe()
+
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+
+            if proc.terminationStatus == 0 {
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                if let output = String(data: data, encoding: .utf8) {
+                    // Parse output like: "192.168.1.100 (192.168.1.100) at 00:11:22:33:44:55 on en0 ifscope [ethernet]"
+                    let lines = output.split(separator: "\n")
+                    for line in lines {
+                        if line.contains(ip) && line.contains("at") {
+                            let parts = line.split(separator: " ")
+                            if let macIndex = parts.firstIndex(of: "at"),
+                               macIndex + 1 < parts.count {
+                                let macString = String(parts[macIndex + 1])
+                                // Validate MAC format
+                                if macString.range(of: "^[0-9a-f]{2}(:[0-9a-f]{2}){5}$", options: .regularExpression) != nil {
+                                    return macString
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch {
+            // Silently fail, fallback didn't work
+        }
+        #endif
+        return nil
     }
 
 
@@ -365,5 +444,18 @@ public class NetworkScanner: NetworkScannerProtocol {
             throw BonjourScannerError.vendorLookupFailed(mac: mac)
         }
         return vendor
+    }
+
+    /// Gets the current ARP table as a dictionary of IP to MAC mappings
+    public func getARPTable() -> [String: String] {
+        let table = arpTable()
+        var result: [String: String] = [:]
+
+        for (ip, mac) in table {
+            let ipString = "\(ip.octets[0]).\(ip.octets[1]).\(ip.octets[2]).\(ip.octets[3])"
+            result[ipString] = mac.description
+        }
+
+        return result
     }
 }
