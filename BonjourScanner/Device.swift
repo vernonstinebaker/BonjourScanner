@@ -4,7 +4,7 @@
 import Foundation
 
 /// Represents a discovered network device
-public struct Device: Codable {
+public struct Device: Codable, Equatable {
     public var hostname: String
     public var ips: Set<String>
     public var services: Set<ServiceInfo>
@@ -25,6 +25,45 @@ public struct Device: Codable {
         self.modelHint = modelHint
         self.deviceTypeConfidence = deviceTypeConfidence
         self.classificationReason = classificationReason
+    }
+
+
+    /// Returns the best IP address for display, prioritizing network IPs over localhost
+    public var bestDisplayIP: String? {
+        let ipv4Addresses = ips.filter { !$0.contains(":") } // Filter out IPv6
+
+        // Prioritize: network IPs (192.168.x.x, 10.x.x.x, 172.16-31.x.x) > link-local (169.254.x.x) > localhost (127.x.x.x)
+        let candidates = ipv4Addresses.map { ip -> (ip: String, priority: Int) in
+            if ip.hasPrefix("127.") {
+                return (ip, 0) // Lowest priority - localhost
+            } else if ip.hasPrefix("169.254.") {
+                return (ip, 1) // Low priority - link-local
+            } else if ip.hasPrefix("192.168.") || ip.hasPrefix("10.") || (ip.hasPrefix("172.") && {
+                // Check if it's in 172.16-31 range
+                let components = ip.split(separator: ".")
+                guard components.count >= 2, let secondOctet = Int(components[1]) else { return false }
+                return secondOctet >= 16 && secondOctet <= 31
+            }()) {
+                return (ip, 3) // Highest priority - private network
+            } else {
+                return (ip, 2) // Medium priority - other IPs
+            }
+        }
+
+        // Sort by priority (highest first) and return the best IP
+        return candidates.sorted { $0.priority > $1.priority }.first?.ip
+    }
+
+    public static func == (lhs: Device, rhs: Device) -> Bool {
+        lhs.hostname == rhs.hostname &&
+        lhs.ips == rhs.ips &&
+        lhs.services == rhs.services &&
+        lhs.mac == rhs.mac &&
+        lhs.vendor == rhs.vendor &&
+        lhs.deviceType == rhs.deviceType &&
+        lhs.modelHint == rhs.modelHint &&
+        lhs.deviceTypeConfidence == rhs.deviceTypeConfidence &&
+        lhs.classificationReason == rhs.classificationReason
     }
 }
 

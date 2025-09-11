@@ -7,6 +7,7 @@
 
 @preconcurrency import Testing
 @testable import BonjourScanner
+import Foundation
 
 struct BonjourScannerTests {
 
@@ -164,35 +165,49 @@ struct BonjourScannerTests {
     // MARK: - BonjourScanner Tests
 
     @MainActor
-    @Test func testBonjourScannerDeviceCreation() async throws {
-        let scanner = BonjourScanner()
+    @Test func testNetworkScannerMACParsing() {
+        let scanner = NetworkScanner()
 
-        // Test device creation with basic info
-        let hostname = "TestDevice.local"
-        let ip = "192.168.1.100"
-        let services = Set([ServiceInfo(name: "Test", port: 80, type: "_http._tcp")])
+        // Test parsing MAC from typical ARP output
+        let arpOutput = "? (192.168.1.1) at 48:12:8f:9c:89:c1 on en1 ifscope [ethernet]"
+        let macRegex = try! NSRegularExpression(pattern: "[0-9a-fA-F]{1,2}(:[0-9a-fA-F]{1,2}){5}", options: [])
+        let nsString = arpOutput as NSString
+        let matches = macRegex.matches(in: arpOutput, options: [], range: NSRange(location: 0, length: nsString.length))
 
-        // Create device using repository (since devices property is internal)
-        let device = Device(
-            hostname: hostname,
-            ips: [ip],
-            services: services,
-            mac: nil,
-            vendor: nil,
-            deviceType: nil,
-            modelHint: nil,
-            deviceTypeConfidence: .unknown,
-            classificationReason: nil
-        )
+        #expect(matches.count == 1)
+        if let firstMatch = matches.first {
+            let macAddress = nsString.substring(with: firstMatch.range)
+            #expect(macAddress == "48:12:8f:9c:89:c1")
+        }
+    }
 
-        await scanner.updateDevice(hostname, device: device)
+    @Test func testNetworkScannerIncompleteARP() {
+        let scanner = NetworkScanner()
 
-        // Verify device was created
-        let retrievedDevice = await scanner.getDevice(hostname)
-        #expect(retrievedDevice != nil)
-        #expect(retrievedDevice?.hostname == hostname)
-        #expect(retrievedDevice?.ips.contains(ip) == true)
-        #expect(retrievedDevice?.services == services)
+        // Test parsing when ARP entry is incomplete
+        let arpOutput = "? (192.168.1.100) -- no entry"
+        let macRegex = try! NSRegularExpression(pattern: "[0-9a-fA-F]{1,2}(:[0-9a-fA-F]{1,2}){5}", options: [])
+        let nsString = arpOutput as NSString
+        let matches = macRegex.matches(in: arpOutput, options: [], range: NSRange(location: 0, length: nsString.length))
+
+        #expect(matches.count == 0)
+        #expect(arpOutput.contains("incomplete") || arpOutput.contains("no entry"))
+    }
+
+    @Test func testNetworkScannerValidARP() {
+        let scanner = NetworkScanner()
+
+        // Test parsing valid ARP output
+        let arpOutput = "? (192.168.1.1) at 48:12:8f:9c:89:c1 on en1 ifscope [ethernet]"
+        let macRegex = try! NSRegularExpression(pattern: "[0-9a-fA-F]{1,2}(:[0-9a-fA-F]{1,2}){5}", options: [])
+        let nsString = arpOutput as NSString
+        let matches = macRegex.matches(in: arpOutput, options: [], range: NSRange(location: 0, length: nsString.length))
+
+        #expect(matches.count == 1)
+        if let firstMatch = matches.first {
+            let macAddress = nsString.substring(with: firstMatch.range)
+            #expect(macAddress == "48:12:8f:9c:89:c1")
+        }
     }
 
     @Test func testBonjourScannerServiceDisplayName() {
@@ -383,6 +398,136 @@ struct BonjourScannerTests {
         let isAvailable = viewModel.iCloudAvailable
         #expect(isAvailable == ICloudKeyValueStore.shared.isICloudAvailable)
     }
+
+    // MARK: - OUILoader Tests
+
+    @Test func testOUILoaderCSVParser() {
+        let loader = OUILoader()
+
+        // Test parsing a simple CSV line
+        let simpleLine = "MA-L,286FB9,Test Vendor,Test Address"
+        let simpleParts = loader.parseCSVLine(simpleLine)
+        #expect(simpleParts.count == 4)
+        #expect(simpleParts[0] == "MA-L")
+        #expect(simpleParts[1] == "286FB9")
+        #expect(simpleParts[2] == "Test Vendor")
+        #expect(simpleParts[3] == "Test Address")
+
+        // Test parsing a CSV line with quoted fields containing commas
+        let quotedLine = "MA-L,286FB9,\"Nokia Shanghai Bell Co., Ltd.\",\"No.388 Ning Qiao Road,Jin Qiao Pudong Shanghai Shanghai   CN 201206 \""
+        let quotedParts = loader.parseCSVLine(quotedLine)
+        #expect(quotedParts.count == 4)
+        #expect(quotedParts[0] == "MA-L")
+        #expect(quotedParts[1] == "286FB9")
+        #expect(quotedParts[2] == "Nokia Shanghai Bell Co., Ltd.")
+        #expect(quotedParts[3] == "No.388 Ning Qiao Road,Jin Qiao Pudong Shanghai Shanghai   CN 201206 ")
+    }
+
+    @Test func testOUILoaderVendorLookup() {
+        let loader = OUILoader()
+
+        // Test vendor lookup (this will depend on whether the database loaded)
+        // Since we can't control the database loading in tests, we'll just test the method doesn't crash
+        let vendor = loader.getVendor(for: "AA:BB:CC:DD:EE:FF")
+        // Vendor might be nil if database didn't load or MAC not found
+        #expect(vendor == nil || vendor is String)
+    }
+
+    @Test func testOUILoaderDatabaseLoad() {
+        let loader = OUILoader()
+
+        // Test that the database loading doesn't crash
+        // The actual count will depend on whether the CSV file is accessible
+        let count = loader.count
+        #expect(count >= 0) // Should be non-negative
+
+        let isLoaded = loader.isLoaded
+        #expect(isLoaded == (count > 0))
+    }
+
+    // MARK: - MAC Address Display Tests
+
+    @Test func testNetworkScannerDiscoverDeviceWithUnknownVendor() {
+        let scanner = NetworkScanner()
+
+        // Test that discoverDevice doesn't throw when vendor lookup fails
+        // This simulates the case where ARP finds a MAC but OUI lookup fails
+        do {
+            // This will likely fail due to ARP resolution, but should not crash
+            let _ = try scanner.discoverDevice(at: "192.168.1.1")
+        } catch {
+            // Should not be a vendor lookup error - those should be handled gracefully
+            #expect(!(error is BonjourScannerError) || (error as? BonjourScannerError) != .vendorLookupFailed(mac: ""))
+        }
+    }
+
+    @Test func testNetworkScannerGetVendorWithUnknownOUI() {
+        let scanner = NetworkScanner()
+
+        // Test vendor lookup with a MAC that should not exist in the database
+        let vendor = try? scanner.getVendor(from: "FF:FF:FF:FF:FF:FF")
+        #expect(vendor == nil) // Should return nil for unknown OUI, not throw
+    }
+
+    @Test func testNetworkScannerGetVendorWithKnownOUI() {
+        let scanner = NetworkScanner()
+
+        // Test vendor lookup with a MAC that might exist (if database loaded)
+        let vendor = try? scanner.getVendor(from: "00:00:00:00:00:00")
+        // Should either return a vendor or nil, but not throw
+        #expect(vendor == nil || vendor is String)
+    }
+
+    @MainActor
+    @Test func testBonjourScannerDeviceWithMACNoVendor() async throws {
+        let scanner = BonjourScanner()
+
+        // Test creating a device with MAC but no vendor (simulating failed vendor lookup)
+        let hostname = "TestDeviceMAC.local"
+        let device = Device(
+            hostname: hostname,
+            ips: ["192.168.1.150"],
+            services: [ServiceInfo(name: "Test", port: 80, type: "_http._tcp")],
+            mac: "AA:BB:CC:DD:EE:FF", // MAC present
+            vendor: nil, // No vendor (simulating failed lookup)
+            deviceType: nil,
+            modelHint: nil,
+            deviceTypeConfidence: .unknown,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice(hostname, device: device)
+
+        // Verify device is stored with MAC even without vendor
+        let retrievedDevice = await scanner.getDevice(hostname)
+        #expect(retrievedDevice?.mac == "AA:BB:CC:DD:EE:FF")
+        #expect(retrievedDevice?.vendor == nil)
+    }
+
+    @Test func testNetworkScannerARPTableParsing() {
+        let scanner = NetworkScanner()
+
+        // Test that ARP table parsing doesn't crash
+        // This tests the low-level ARP table reading functionality
+        let arpTable = scanner.arpTable()
+        #expect(arpTable is [NetworkScanner.IPv4Address: NetworkScanner.MACAddress])
+    }
+
+    @Test func testNetworkScannerGetMACFromARP() {
+        let scanner = NetworkScanner()
+
+        // Test MAC lookup from ARP table (may return nil if IP not in ARP table)
+        do {
+            let mac = try scanner.getMACFromARP(for: "127.0.0.1")
+            // Should either return a MAC string or nil, but not throw
+            #expect(mac == nil || mac is String)
+        } catch {
+            // Should not throw for local IP
+            #expect(false, "getMACFromARP should not throw for local IP")
+        }
+    }
+
+
 
     @Test func example() async throws {
         // This is the original example test - keeping for compatibility

@@ -303,7 +303,7 @@ struct ContentView: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(device.hostname).font(.headline)
-                                    if let ip = device.ips.sorted().first { Text(ip).font(.caption).foregroundColor(.gray) }
+                                    if let ip = device.bestDisplayIP { Text(ip).font(.caption).foregroundColor(.gray) }
                                     if let type = device.deviceType { Text(type).font(.caption2).foregroundColor(.secondary) }
                                 }
                                 Spacer()
@@ -334,14 +334,12 @@ fileprivate struct DeviceCardView: View {
     let device: Device
     let accentGreen: Color
     let cardBackground: Color
-    @StateObject private var viewModel: DeviceDetailViewModel
 
     init(scanner: BonjourScanner, device: Device, accentGreen: Color, cardBackground: Color) {
         self.scanner = scanner
         self.device = device
         self.accentGreen = accentGreen
         self.cardBackground = cardBackground
-        self._viewModel = StateObject(wrappedValue: DeviceDetailViewModel(device: device))
     }
 
     var body: some View {
@@ -351,7 +349,7 @@ fileprivate struct DeviceCardView: View {
                     .fill(LinearGradient(colors: [Color(red: 6/255, green: 42/255, blue: 40/255), Color(red: 10/255, green: 28/255, blue: 32/255)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 70, height: 70)
                     .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 6)
-                Image(systemName: viewModel.iconName)
+                Image(systemName: "wifi")
                     .foregroundColor(accentGreen)
                     .font(.system(size: 30, weight: .semibold))
             }
@@ -360,12 +358,21 @@ fileprivate struct DeviceCardView: View {
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundColor(.white)
                 if let type = device.deviceType { Text(type).font(.system(size: 13, weight: .medium)).foregroundColor(.white.opacity(0.82)) }
-                if let ip = device.ips.sorted().first { Text(ip).foregroundColor(accentGreen).font(.system(size: 15, weight: .medium)) }
-                HStack(spacing: 6) {
-                    Text(device.mac ?? "Unknown MAC")
-                    if let vendor = device.vendor, !vendor.isEmpty { Text("•"); Text(vendor) }
-                }
-                .font(.system(size: 11)).foregroundColor(Color.gray.opacity(0.8)).lineLimit(1).truncationMode(.tail)
+                if let ip = device.bestDisplayIP { Text(ip).foregroundColor(accentGreen).font(.system(size: 15, weight: .medium)) }
+                 VStack(alignment: .leading, spacing: 2) {
+                     if let vendor = device.vendor, !vendor.isEmpty {
+                         Text(vendor)
+                             .font(.system(size: 11, weight: .medium))
+                             .foregroundColor(.white)
+                             .lineLimit(1)
+                             .truncationMode(.tail)
+                     }
+                     Text(device.mac ?? "Unknown MAC")
+                         .font(.system(size: 11))
+                         .foregroundColor(Color.gray.opacity(0.8))
+                         .lineLimit(1)
+                         .truncationMode(.tail)
+                 }
                 servicePills
             }
             Spacer()
@@ -442,16 +449,18 @@ fileprivate struct DeviceCardView: View {
 fileprivate struct DeviceDetailView: View {
     let scanner: BonjourScanner
     let deviceKey: String
-    let device: Device
     let dismissAction: () -> Void
     @StateObject private var viewModel: DeviceDetailViewModel
 
     init(scanner: BonjourScanner, deviceKey: String, device: Device, dismissAction: @escaping () -> Void) {
         self.scanner = scanner
         self.deviceKey = deviceKey
-        self.device = device
         self.dismissAction = dismissAction
-        self._viewModel = StateObject(wrappedValue: DeviceDetailViewModel(device: device))
+        self._viewModel = StateObject(wrappedValue: DeviceDetailViewModel(scanner: scanner, deviceKey: deviceKey, initialDevice: device))
+    }
+
+    private var currentDevice: Device? {
+        scanner.devices[deviceKey]
     }
 
     var body: some View {
@@ -473,6 +482,10 @@ fileprivate struct DeviceDetailView: View {
         }
     }
 
+    private var device: Device {
+        viewModel.device
+    }
+
     private var header: some View {
         HStack(spacing: 14) {
             RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.15))
@@ -486,10 +499,16 @@ fileprivate struct DeviceDetailView: View {
                 if let ip = viewModel.primaryIPAddress {
                     Text(ip).foregroundColor(.green).font(.callout)
                 }
-                HStack(spacing: 6) {
-                    Text(device.mac ?? "Unknown MAC")
-                    if let vendor = device.vendor { Text("•"); Text(vendor) }
-                }.font(.caption).foregroundColor(.secondary)
+                 VStack(alignment: .leading, spacing: 4) {
+                     if let vendor = device.vendor, !vendor.isEmpty {
+                         Text(vendor)
+                             .font(.caption)
+                             .foregroundColor(.primary)
+                     }
+                     Text(device.mac ?? "Unknown MAC")
+                         .font(.caption)
+                         .foregroundColor(.secondary)
+                 }
             }
             Spacer()
             // Online status indicator

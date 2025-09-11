@@ -2,6 +2,7 @@
 // Handles ARP scanning, MAC address lookup, and network operations
 
 import Foundation
+import Darwin
 
 /// Handles network scanning operations including ARP, MAC lookup, and subnet discovery
 public class NetworkScanner {
@@ -12,6 +13,94 @@ public class NetworkScanner {
     private var subnetCache: [String: (ips: [String], timestamp: Date)] = [:]
 
     public init() {}
+
+    // MARK: - ARP Table Structures
+
+    struct IPv4Address: Hashable, CustomStringConvertible {
+        var octets: [UInt8]
+        init(_ a: UInt8, _ b: UInt8, _ c: UInt8, _ d: UInt8) { octets = [a, b, c, d] }
+        var description: String {
+            return "\(octets[0]).\(octets[1]).\(octets[2]).\(octets[3])"
+        }
+    }
+
+    struct MACAddress: Hashable, CustomStringConvertible {
+        var bytes: [UInt8]
+        init(_ a: UInt8, _ b: UInt8, _ c: UInt8, _ d: UInt8, _ e: UInt8, _ f: UInt8) {
+            bytes = [a, b, c, d, e, f]
+        }
+        var description: String {
+            return String(format: "%02x:%02x:%02x:%02x:%02x:%02x", bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5])
+        }
+    }
+
+    /// Returns the current kernel ARP cache
+    private func arpTable() -> [IPv4Address: MACAddress] {
+        var result: [IPv4Address: MACAddress] = [:]
+
+        // Use sysctl on Darwin platforms
+        var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_DUMP, 0]
+        var bufSize: size_t = 0
+        if sysctl(&mib, UInt32(mib.count), nil, &bufSize, nil, 0) < 0 { return result }
+
+        let buf = UnsafeMutableRawPointer.allocate(byteCount: bufSize, alignment: 8)
+        defer { buf.deallocate() }
+
+        if sysctl(&mib, UInt32(mib.count), buf, &bufSize, nil, 0) < 0 { return result }
+
+        var ptr = buf
+        let end = buf.advanced(by: bufSize)
+
+        // align to 4-byte boundary
+        func advancePast(sockaddr sa: sockaddr, from p: UnsafeRawPointer) -> UnsafeRawPointer {
+            var len = Int(sa.sa_len)
+            if len & 3 != 0 { len += 4 - (len & 3) }
+            return p.advanced(by: len)
+        }
+
+        while ptr < end {
+            let msg = ptr.assumingMemoryBound(to: rt_msghdr.self).pointee
+
+            if (msg.rtm_flags & RTF_LLINFO) != 0 {
+                var dstIP: IPv4Address?
+                var gwMAC: MACAddress?
+
+                var saPtr = UnsafeRawPointer(ptr).advanced(by: MemoryLayout<rt_msghdr>.size)
+
+                for bit in 0..<RTAX_MAX where msg.rtm_addrs & (1 << bit) != 0 {
+                    let sa = saPtr.assumingMemoryBound(to: sockaddr.self).pointee
+
+                    if sa.sa_family == UInt8(AF_INET) && bit == RTAX_DST {
+                        let sin = saPtr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee }
+                        var addr = sin.sin_addr.s_addr
+                        #if _endian(little)
+                        addr = addr.byteSwapped
+                        #endif
+                        dstIP = IPv4Address(UInt8((addr >> 24) & 0xff),
+                                            UInt8((addr >> 16) & 0xff),
+                                            UInt8((addr >> 8) & 0xff),
+                                            UInt8(addr & 0xff))
+                    }
+
+                    if sa.sa_family == UInt8(AF_LINK) && bit == RTAX_GATEWAY {
+                        let sdl = saPtr.withMemoryRebound(to: sockaddr_dl.self, capacity: 1) { $0.pointee }
+                        let macLen = Int(sdl.sdl_alen)
+                        guard macLen == 6 else { saPtr = advancePast(sockaddr: sa, from: saPtr); continue }
+                        let base = saPtr.advanced(by: MemoryLayout<sockaddr_dl>.offset(of: \sockaddr_dl.sdl_data)! + Int(sdl.sdl_nlen) + Int(sdl.sdl_slen))
+                        let bytes = base.assumingMemoryBound(to: UInt8.self)
+                        gwMAC = MACAddress(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5])
+                    }
+                    saPtr = advancePast(sockaddr: sa, from: saPtr)
+                }
+                if let ip = dstIP, let mac = gwMAC { result[ip] = mac }
+            }
+
+            ptr = ptr.advanced(by: Int(msg.rtm_msglen))
+        }
+
+
+        return result
+    }
 
     // MARK: - Subnet Scanning
 
@@ -34,6 +123,8 @@ public class NetworkScanner {
         }
         defer { freeifaddrs(ifaddr) }
 
+        var candidates: [(ip: String, name: String, isEnInterface: Bool, isLinkLocal: Bool)] = []
+
         for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
             let ifa = ptr.pointee
             let flags = Int32(ifa.ifa_flags)
@@ -47,11 +138,28 @@ public class NetworkScanner {
             guard r == 0, let ip = String(validatingUTF8: host) else { continue }
 
             let name = String(cString: ifa.ifa_name)
-            if name.hasPrefix("en") { // Prefer Ethernet/WiFi interfaces
-                localIPCache = (ip: ip, timestamp: Date())
-                return ip
-            }
+            let isEnInterface = name.hasPrefix("en")
+            let isLinkLocal = ip.hasPrefix("169.254.") // Link-local/APIPA addresses
+
+            candidates.append((ip: ip, name: name, isEnInterface: isEnInterface, isLinkLocal: isLinkLocal))
         }
+
+        // Prioritize: non-link-local en interfaces > non-link-local interfaces > link-local en interfaces > link-local interfaces
+        let prioritized = candidates.sorted { (a, b) -> Bool in
+            if a.isLinkLocal != b.isLinkLocal {
+                return !a.isLinkLocal // Prefer non-link-local
+            }
+            if a.isEnInterface != b.isEnInterface {
+                return a.isEnInterface // Prefer en interfaces
+            }
+            return false // Keep original order for same priority
+        }
+
+        if let best = prioritized.first {
+            localIPCache = (ip: best.ip, timestamp: Date())
+            return best.ip
+        }
+
         throw BonjourScannerError.networkInterfaceNotFound
     }
 
@@ -87,134 +195,99 @@ public class NetworkScanner {
     /// Attempts to discover a device at the given IP address via ARP
     public func discoverDevice(at ip: String) throws -> (mac: String?, vendor: String?) {
         // Trigger ARP resolution
-        #if os(macOS)
         triggerARPResolution(ip: ip)
-        #endif
 
         // Wait a moment for ARP resolution
         Thread.sleep(forTimeInterval: 0.1)
 
         // Try to get MAC address
         guard let mac = try getMACFromARP(for: ip) else {
+            print("DEBUG: ARP resolution failed for IP='\(ip)' - no MAC found in ARP table")
             throw BonjourScannerError.arpResolutionFailed(ip: ip)
         }
+        print("DEBUG: ARP resolution successful for IP='\(ip)' -> MAC='\(mac)'")
 
-        let vendor = try getVendor(from: mac)
+        // Try to get vendor, but don't fail if lookup fails
+        let vendor = try? getVendor(from: mac)
         return (mac: mac, vendor: vendor)
     }
 
     /// Gets MAC address for an IP address, triggering ARP resolution if needed
     public func getMAC(for ip: String) throws -> String? {
-        print("DEBUG: getMAC called for IP: \(ip)")
         guard !ip.contains(":") else {
-            print("DEBUG: Skipping IPv6 address: \(ip)")
             throw BonjourScannerError.macLookupFailed(ip: ip)
         }
 
         // First try to get existing ARP entry
-        print("DEBUG: Trying to get existing ARP entry for \(ip)")
         if let mac = try getMACFromARP(for: ip) {
-            print("DEBUG: Found existing MAC for \(ip): \(mac)")
             return mac
         }
 
         // If no entry exists, trigger ARP resolution
-        #if os(macOS)
-        print("DEBUG: No existing ARP entry, triggering ARP resolution for \(ip)")
         triggerARPResolution(ip: ip)
 
-        // Wait for ARP resolution and try again
-        print("DEBUG: Waiting 2 seconds for ARP resolution...")
-        Thread.sleep(forTimeInterval: 2.0)
-        print("DEBUG: Retrying ARP lookup after resolution")
-        return try getMACFromARP(for: ip)
-        #else
-        throw BonjourScannerError.macLookupFailed(ip: ip)
-        #endif
-    }
-
-    #if os(macOS)
-    /// Triggers ARP resolution by sending a dummy packet to the target IP
-    private func triggerARPResolution(ip: String) {
-        ip.withCString { cStr in
-            var addr = sockaddr_in()
-            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-            addr.sin_family = sa_family_t(AF_INET)
-            addr.sin_port = in_port_t(9).bigEndian
-            inet_aton(cStr, &addr.sin_addr)
-            let sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-            if sock >= 0 {
-                var one: UInt8 = 0
-                withUnsafePointer(to: &addr) { ptr in
-                    ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                        _ = withUnsafePointer(to: &one) { b in
-                            sendto(sock, b, 1, 0, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
-                        }
-                    }
-                }
-                close(sock)
+        // Wait for ARP resolution with multiple attempts
+        for _ in 1...3 {
+            Thread.sleep(forTimeInterval: 0.3)
+            if let mac = try getMACFromARP(for: ip) {
+                return mac
             }
         }
-    }
-    #endif
 
-    /// Gets MAC address from ARP table for the given IP
-    private func getMACFromARP(for ip: String) throws -> String? {
-        #if os(macOS)
-        print("DEBUG: Executing ARP command for IP: \(ip)")
+        return nil
+    }
+
+    /// Triggers ARP resolution by sending a ping to the target IP
+    private func triggerARPResolution(ip: String) {
         let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/sbin/arp")
-        proc.arguments = ["-n", ip]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
+        proc.executableURL = URL(fileURLWithPath: "/sbin/ping")
+        proc.arguments = ["-c", "1", "-W", "500", ip] // Send 1 packet with 500ms timeout
+
+        proc.standardOutput = Pipe()
+        proc.standardError = Pipe()
 
         do {
             try proc.run()
-            proc.waitUntilExit()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            guard let out = String(data: data, encoding: .utf8) else {
-                print("DEBUG: Failed to read ARP command output")
-                throw BonjourScannerError.arpCommandFailed(output: "Unable to read command output")
-            }
-            print("DEBUG: ARP command exit code: \(proc.terminationStatus)")
-            return try parseMAC(from: out)
+            // Don't wait for completion, just let it run in background
         } catch {
-            print("DEBUG: ARP command execution failed: \(error.localizedDescription)")
-            throw BonjourScannerError.arpCommandFailed(output: error.localizedDescription)
+            // Silently fail
         }
-        #else
-        throw BonjourScannerError.macLookupFailed(ip: ip)
-        #endif
     }
 
-    /// Parses MAC address from arp command output
-    private func parseMAC(from output: String) throws -> String? {
-        guard !output.contains("incomplete") else {
-            print("DEBUG: ARP output contains 'incomplete', no MAC available")
+    /// Gets MAC address from ARP table for the given IP using sysctl
+    private func getMACFromARP(for ip: String) throws -> String? {
+        // Parse IP address
+        let components = ip.split(separator: ".")
+        guard components.count == 4 else {
             return nil
         }
 
-        // Look for MAC address pattern anywhere in the output
-        // Allow 1-2 hex characters per octet to handle cases like "0" instead of "00"
-        let macRegex = try NSRegularExpression(pattern: "[0-9a-fA-F]{1,2}(:[0-9a-fA-F]{1,2}){5}", options: [])
-        let nsString = output as NSString
-        let matches = macRegex.matches(in: output, options: [], range: NSRange(location: 0, length: nsString.length))
-
-        print("DEBUG: ARP output: '\(output)'")
-        print("DEBUG: Found \(matches.count) MAC address matches")
-
-        if let firstMatch = matches.first {
-            let macAddress = nsString.substring(with: firstMatch.range)
-            print("DEBUG: Extracted MAC address: '\(macAddress)'")
-            return macAddress
+        guard let a = UInt8(components[0]),
+              let b = UInt8(components[1]),
+              let c = UInt8(components[2]),
+              let d = UInt8(components[3]) else {
+            return nil
         }
 
-        // If we can't parse it, but the output doesn't contain "incomplete", return nil
-        print("DEBUG: No MAC address found in ARP output")
-        return nil
+        let targetIP = IPv4Address(a, b, c, d)
+        let table = arpTable()
 
-        throw BonjourScannerError.arpCommandFailed(output: output)
+        print("DEBUG: ARP table lookup for IP='\(ip)' -> targetIP=\(targetIP)")
+        print("DEBUG: ARP table contains \(table.count) entries")
+        for (ipAddr, macAddr) in table {
+            print("DEBUG: ARP entry: \(ipAddr) -> \(macAddr)")
+        }
+
+        if let mac = table[targetIP] {
+            print("DEBUG: Found MAC in ARP table: \(ip) -> \(mac.description)")
+            return mac.description
+        } else {
+            print("DEBUG: No MAC found in ARP table for IP: \(ip)")
+            return nil
+        }
     }
+
+
 
     /// Gets vendor information for a MAC address using OUI lookup
     public func getVendor(from mac: String) throws -> String? {

@@ -245,6 +245,36 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         }
     }
 
+
+    // MARK: - IP Selection Helper
+
+    /// Selects the best network IP for ARP resolution from a set of IP addresses
+    /// Prioritizes network IPs over localhost and link-local addresses
+    private func selectBestNetworkIP(from ips: Set<String>) -> String? {
+        let ipv4Addresses = ips.filter { !$0.contains(":") } // Filter out IPv6
+
+        // Prioritize: network IPs (192.168.x.x, 10.x.x.x, 172.16-31.x.x) > link-local (169.254.x.x) > localhost (127.x.x.x)
+        let candidates = ipv4Addresses.map { ip -> (ip: String, priority: Int) in
+            if ip.hasPrefix("127.") {
+                return (ip, 0) // Lowest priority - localhost
+            } else if ip.hasPrefix("169.254.") {
+                return (ip, 1) // Low priority - link-local
+            } else if ip.hasPrefix("192.168.") || ip.hasPrefix("10.") || (ip.hasPrefix("172.") && {
+                // Check if it's in 172.16-31 range
+                let components = ip.split(separator: ".")
+                guard components.count >= 2, let secondOctet = Int(components[1]) else { return false }
+                return secondOctet >= 16 && secondOctet <= 31
+            }()) {
+                return (ip, 3) // Highest priority - private network
+            } else {
+                return (ip, 2) // Medium priority - other IPs
+            }
+        }
+
+        // Sort by priority (highest first) and return the best IP
+        return candidates.sorted { $0.priority > $1.priority }.first?.ip
+    }
+
     // MARK: - Service Delegate
     func netServiceDidResolveAddress(_ service: NetService) {
         let trimmed = service.type.replacingOccurrences(of: ".local.", with: "")
@@ -275,82 +305,120 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             }
         }
 
-        // Determine device key with improved logic to prevent splitting services
-        var deviceKey: String
-        if host != "Unknown" {
-            deviceKey = host
-        } else {
-            // For unknown hostnames, check synchronously if we already have a device with this IP
-            // This is a simplified check - we'll use the IP as key for now and handle merging in the Task
-            deviceKey = ipv4.first ?? ipv6.first ?? host
-        }
+         // Determine device key with improved logic to prevent splitting services
+         var deviceKey: String
+         if host != "Unknown" {
+             deviceKey = host
+             loggingCoordinator.log("DEBUG: Using hostname as device key: '\(deviceKey)'")
+         } else {
+             // For unknown hostnames, use the best network IP as key to avoid localhost
+             let allIPs = Set(ipv4 + ipv6)
+             deviceKey = selectBestNetworkIP(from: allIPs) ?? ipv4.first ?? ipv6.first ?? host
+             loggingCoordinator.log("DEBUG: Using best network IP as device key for unknown hostname: '\(deviceKey)' (from IPs: \(allIPs))")
+         }
 
-        // Create ServiceInfo on main actor to avoid Swift 6 isolation issues
-        let serviceInfo = ServiceInfo(name: service.name, port: service.port, type: trimmed)
+         // Create ServiceInfo on main actor to avoid Swift 6 isolation issues
+         let serviceInfo = ServiceInfo(name: service.name, port: service.port, type: trimmed)
 
-        // Performance optimization: move heavy processing to background queue
-        processingQueue.async { [weak self] in
-            guard let self else { return }
+          // Store ping targets to be processed after device is stored
+          let allIPs = Set(ipv4 + ipv6)
+          let candidateTargets = [
+              selectBestNetworkIP(from: allIPs),
+              ipv4.first ?? ipv6.first
+          ].compactMap { $0 }
 
-            // Capture values to avoid Swift 6 concurrency issues
-            let capturedDeviceKey = deviceKey
-            let capturedHost = host
-            let capturedIpv4 = ipv4
-            let capturedIpv6 = ipv6
-            let capturedModel = model
-            let capturedServiceInfo = serviceInfo
+          // Special logging for local device
+          if host.contains("vdsMini") {
+              loggingCoordinator.log("DEBUG: LOCAL DEVICE - pingedHosts contains: \(pingedHosts)")
+              loggingCoordinator.log("DEBUG: LOCAL DEVICE - allIPs: \(allIPs)")
+              loggingCoordinator.log("DEBUG: LOCAL DEVICE - candidateTargets: \(candidateTargets)")
+          }
 
-            Task {
-                // Re-evaluate device key with async repository access
-                var actualDeviceKey = capturedDeviceKey
-                if capturedHost == "Unknown", let primaryIP = capturedIpv4.first ?? capturedIpv6.first {
-                    if let existingDevice = await self.repository.findDeviceByIP(primaryIP),
-                       existingDevice.device.hostname != "Unknown" {
-                        // Use existing device's key if it has a proper hostname
-                        actualDeviceKey = existingDevice.key
-                    }
-                }
+          let pingTargets = candidateTargets.filter { !pingedHosts.contains($0) }
 
-                    await Task { @MainActor in
-                        let existing = await self.repository.getDevice(key: actualDeviceKey)
-                        var device = existing ?? Device(hostname: capturedHost, ips: Set(capturedIpv4 + capturedIpv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: capturedModel)
+          // Log filtering for debugging
+          for target in candidateTargets {
+              if pingedHosts.contains(target) {
+                  loggingCoordinator.log("DEBUG: Skipping already pinged IP: \(target)")
+              } else {
+                  loggingCoordinator.log("DEBUG: Will ping new IP: \(target)")
+              }
+          }
 
-                        if let m = capturedModel, device.modelHint == nil {
-                            device.modelHint = m
-                        }
-                        device.ips.formUnion(capturedIpv4 + capturedIpv6)
-                        device.services.insert(capturedServiceInfo)
+          // Mark IPs as pinged immediately to prevent duplicate pings
+          pingTargets.forEach { pingedHosts.insert($0) }
 
-                        await self.repository.updateDevice(key: actualDeviceKey, device: device)
-                    }.value
+         // Performance optimization: move heavy processing to background queue
+         processingQueue.async { [weak self] in
+             guard let self else { return }
 
-                // Performance optimization: batch UI updates instead of immediate updates
-                await self.scheduleUIUpdate()
+             // Capture values to avoid Swift 6 concurrency issues
+             let capturedDeviceKey = deviceKey
+             let capturedHost = host
+             let capturedIpv4 = ipv4
+             let capturedIpv6 = ipv6
+             let capturedModel = model
+             let capturedServiceInfo = serviceInfo
+             let capturedPingTargets = pingTargets
 
-                // Performance optimization: defer classification to avoid blocking
-                let capturedActualDeviceKey = actualDeviceKey
-                self.networkQueue.async {
-                    Task {
-                        do {
-                            try await self.applyClassification(for: capturedActualDeviceKey)
-                        } catch {
-                            await MainActor.run {
-                                self.loggingCoordinator.log("Classification failed for \(capturedActualDeviceKey): \(error.localizedDescription)")
-                            }
-                        }
-                    }
-                }
-            }
-        }
+             Task {
+                 // Re-evaluate device key with async repository access
+                 var actualDeviceKey = capturedDeviceKey
+                 if capturedHost == "Unknown", let primaryIP = capturedIpv4.first ?? capturedIpv6.first {
+                     if let existingDevice = await self.repository.findDeviceByIP(primaryIP),
+                        existingDevice.device.hostname != "Unknown" {
+                         // Use existing device's key if it has a proper hostname
+                         actualDeviceKey = existingDevice.key
+                     }
+                 }
 
-        if let targetIP = ipv4.first ?? ipv6.first, !pingedHosts.contains(targetIP) {
-            pingedHosts.insert(targetIP)
-            // Performance optimization: use dedicated network queue for ping operations
-            networkQueue.async { [weak self] in
-                self?.pingAndGetMAC(for: targetIP, hostname: deviceKey)
-            }
-        }
-        loggingCoordinator.log("Resolved: \(service.name) -> \(host) :\(service.port)")
+                      await Task { @MainActor in
+                          let existing = await self.repository.getDevice(key: actualDeviceKey)
+                          var device = existing ?? Device(hostname: capturedHost, ips: Set(capturedIpv4 + capturedIpv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: capturedModel)
+
+                          await self.loggingCoordinator.log("DEBUG: Storing device - key='\(actualDeviceKey)', hostname='\(capturedHost)', IPs=\(Set(capturedIpv4 + capturedIpv6)), existing=\(existing != nil)")
+
+                          if let m = capturedModel, device.modelHint == nil {
+                              device.modelHint = m
+                          }
+                          device.ips.formUnion(capturedIpv4 + capturedIpv6)
+                          device.services.insert(capturedServiceInfo)
+
+                          await self.repository.updateDevice(key: actualDeviceKey, device: device)
+                          await self.loggingCoordinator.log("DEBUG: Device stored successfully - key='\(actualDeviceKey)', final IPs=\(device.ips)")
+                      }.value
+
+                 // Performance optimization: batch UI updates instead of immediate updates
+                 await self.scheduleUIUpdate()
+
+                  // Now that device is stored, trigger MAC lookup for the ping targets
+                  for targetIP in capturedPingTargets where Set(capturedIpv4 + capturedIpv6).contains(targetIP) {
+                      await self.loggingCoordinator.log("DEBUG: Triggering MAC lookup for IP='\(targetIP)' with device key='\(actualDeviceKey)'")
+                      // Special logging for local device
+                      if actualDeviceKey.contains("vdsMini") || targetIP == "192.168.1.29" {
+                          await self.loggingCoordinator.log("DEBUG: LOCAL DEVICE - Triggering MAC lookup for local IP='\(targetIP)' key='\(actualDeviceKey)'")
+                      }
+                      self.networkQueue.async { [weak self] in
+                          self?.pingAndGetMAC(for: targetIP, hostname: actualDeviceKey)
+                      }
+                  }
+
+                 // Performance optimization: defer classification to avoid blocking
+                 let capturedActualDeviceKey = actualDeviceKey
+                 self.networkQueue.async {
+                     Task {
+                         do {
+                             try await self.applyClassification(for: capturedActualDeviceKey)
+                         } catch {
+                             await MainActor.run {
+                                 self.loggingCoordinator.log("Classification failed for \(capturedActualDeviceKey): \(error.localizedDescription)")
+                             }
+                         }
+                     }
+                 }
+             }
+         }
+         loggingCoordinator.log("Resolved: \(service.name) -> \(host) :\(service.port)")
     }
     func netService(_ service: NetService, didNotResolve errorDict: [String : NSNumber]) { }
 
@@ -360,11 +428,12 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             let subnetIPs = try networkScanner.scanLocalSubnet()
             loggingCoordinator.log("ARP scanning subnet with \(subnetIPs.count) IPs")
 
-            for ip in subnetIPs {
-                DispatchQueue.global().async { [weak self] in
-                    self?.pingAndDiscoverDevice(at: ip)
-                }
-            }
+             for ip in subnetIPs {
+                 loggingCoordinator.log("DEBUG: Triggering ARP discovery for subnet IP='\(ip)'")
+                 DispatchQueue.global().async { [weak self] in
+                     self?.pingAndDiscoverDevice(at: ip)
+                 }
+             }
         } catch {
             loggingCoordinator.log("ARP subnet scanning failed: \(error.localizedDescription)")
             DispatchQueue.main.async { [weak self] in
@@ -381,186 +450,207 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
 
 
-    private func pingAndDiscoverDevice(at ip: String) {
-        // Try to discover device via network scanner
-        do {
-            let discovery = try networkScanner.discoverDevice(at: ip)
-            let hostname = "Unknown-\(ip)"
+     private func pingAndDiscoverDevice(at ip: String) {
+         loggingCoordinator.log("DEBUG: Starting ARP discovery for IP='\(ip)'")
 
-            Task { [weak self] in
-                guard let self else { return }
+         // Try to discover device via network scanner
+         do {
+             let discovery = try networkScanner.discoverDevice(at: ip)
+             let hostname = "Unknown-\(ip)"
 
-                do {
-                    // Check if we already have this device
-                    if let existingDevice = await self.repository.findDeviceByIP(ip) {
-                        // Update existing device with MAC if not present
-                        if existingDevice.device.mac == nil {
-                            var updatedDevice = existingDevice.device
-                            updatedDevice.mac = discovery.mac
-                            updatedDevice.vendor = discovery.vendor
-                            await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
-                            await self.updatePublishedDevices()
-                            try await self.applyClassification(for: existingDevice.key)
-                        }
-                    } else {
-                        // Create new device
-                        let device = Device(hostname: hostname, ips: [ip], services: [], mac: discovery.mac, vendor: discovery.vendor)
-                        await self.repository.updateDevice(key: hostname, device: device)
-                        await self.updatePublishedDevices()
-                        try await self.applyClassification(for: hostname)
-                    }
-                } catch {
-                    self.loggingCoordinator.log("Device classification failed for \(hostname): \(error.localizedDescription)")
-                }
-            }
-            loggingCoordinator.log("ARP discovered device: \(ip) -> MAC: \(discovery.mac ?? "unknown"), Vendor: \(discovery.vendor ?? "unknown")")
-        } catch {
-            loggingCoordinator.log("ARP discovery failed for \(ip): \(error.localizedDescription)")
-            if let bonjourError = error as? BonjourScannerError {
-                #if os(iOS)
-                // Don't show error banner for ARP failures on iOS since ARP is not available
-                 if case .macLookupFailed = bonjourError {
-                     // Silently ignore ARP failures on iOS
-                 } else {
-                     DispatchQueue.main.async {
-                         self.currentError = bonjourError
+             loggingCoordinator.log("DEBUG: ARP discovery successful for IP='\(ip)': MAC='\(discovery.mac ?? "nil")', Vendor='\(discovery.vendor ?? "nil")'")
+
+             Task { [weak self] in
+                 guard let self else {
+                     print("DEBUG: Self is nil in ARP discovery task")
+                     return
+                 }
+
+                 do {
+                     // Check if we already have this device
+                     if let existingDevice = await self.repository.findDeviceByIP(ip) {
+                         loggingCoordinator.log("DEBUG: Found existing device by IP '\(ip)': key='\(existingDevice.key)', current MAC='\(existingDevice.device.mac ?? "nil")'")
+
+                         // Update existing device with MAC if not present
+                         if existingDevice.device.mac == nil {
+                             var updatedDevice = existingDevice.device
+                             updatedDevice.mac = discovery.mac
+                             updatedDevice.vendor = discovery.vendor
+                             loggingCoordinator.log("DEBUG: Updating existing device '\(existingDevice.key)' with MAC '\(discovery.mac ?? "nil")' and vendor '\(discovery.vendor ?? "nil")'")
+                             await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
+                             await self.updatePublishedDevices()
+                             try await self.applyClassification(for: existingDevice.key)
+                             loggingCoordinator.log("DEBUG: Successfully updated existing device '\(existingDevice.key)' via ARP")
+                         } else {
+                             loggingCoordinator.log("DEBUG: Existing device '\(existingDevice.key)' already has MAC '\(existingDevice.device.mac ?? "nil")', skipping update")
+                         }
+                     } else {
+                         loggingCoordinator.log("DEBUG: No existing device found for IP '\(ip)', creating new device with hostname='\(hostname)'")
+                         // Create new device
+                         let device = Device(hostname: hostname, ips: [ip], services: [], mac: discovery.mac, vendor: discovery.vendor)
+                         await self.repository.updateDevice(key: hostname, device: device)
+                         await self.updatePublishedDevices()
+                         try await self.applyClassification(for: hostname)
+                         loggingCoordinator.log("DEBUG: Created new device '\(hostname)' via ARP discovery")
+                     }
+                 } catch {
+                     self.loggingCoordinator.log("DEBUG: Device classification failed for hostname='\(hostname)': \(error.localizedDescription)")
+                 }
+             }
+         } catch {
+             loggingCoordinator.log("DEBUG: ARP discovery failed for IP='\(ip)': \(error.localizedDescription)")
+             if let bonjourError = error as? BonjourScannerError {
+                 #if os(iOS)
+                 // Don't show error banner for ARP failures on iOS since ARP is not available
+                  if case .macLookupFailed = bonjourError {
+                      // Silently ignore ARP failures on iOS
+                  } else {
+                      DispatchQueue.main.async {
+                          self.currentError = bonjourError
+                      }
+                  }
+                  #else
+                  // On macOS, only show actual ARP command failures, not parsing errors
+                  if case .arpCommandFailed = bonjourError {
+                      DispatchQueue.main.async {
+                          self.currentError = bonjourError
+                      }
+                  }
+                  // Other errors (like arpResolutionFailed) are logged but not shown to user
+                  #endif
+             }
+         }
+     }
+
+     // MARK: - MAC/Vendor
+      private func pingAndGetMAC(for ip: String, hostname: String) {
+          guard !ip.contains(":") else {
+              loggingCoordinator.log("DEBUG: Skipping MAC lookup for IPv6 address: \(ip)")
+              return
+          }
+
+          loggingCoordinator.log("DEBUG: Starting MAC lookup for hostname='\(hostname)' at IP='\(ip)'")
+          // Special logging for local device
+          if hostname.contains("vdsMini") || ip == "192.168.1.29" {
+              loggingCoordinator.log("DEBUG: LOCAL DEVICE - Starting MAC lookup for hostname='\(hostname)' at IP='\(ip)'")
+          }
+
+          // Try to get MAC address using network scanner
+          do {
+              if let mac = try networkScanner.getMAC(for: ip) {
+                  loggingCoordinator.log("DEBUG: Found MAC '\(mac)' for hostname='\(hostname)' at IP='\(ip)'")
+                  Task { [weak self] in
+                      guard let self else {
+                          print("DEBUG: Self is nil, aborting MAC update")
+                          return
+                      }
+
+                      loggingCoordinator.log("DEBUG: Starting device lookup for MAC update - hostname='\(hostname)', IP='\(ip)', MAC='\(mac)'")
+
+                      // Try to find the device by hostname first, then by IP if that fails
+                      var deviceKey = hostname
+                      var device = await self.repository.getDevice(key: deviceKey)
+
+                      loggingCoordinator.log("DEBUG: Device lookup by hostname '\(hostname)': \(device != nil ? "FOUND" : "NOT FOUND")")
+
+                      if device == nil {
+                          // If not found by hostname, try to find by IP
+                          if let existingDevice = await self.repository.findDeviceByIP(ip) {
+                              deviceKey = existingDevice.key
+                              device = existingDevice.device
+                              loggingCoordinator.log("DEBUG: Found device by IP lookup: key='\(deviceKey)' (was '\(hostname)')")
+                          } else {
+                              loggingCoordinator.log("DEBUG: Device not found by IP '\(ip)' either")
+                          }
+                      }
+
+                      guard var device = device else {
+                          loggingCoordinator.log("DEBUG: Device not found for MAC update: hostname='\(hostname)', IP='\(ip)', MAC='\(mac)'")
+                          return
+                      }
+
+                      loggingCoordinator.log("DEBUG: Device found - key='\(deviceKey)', current MAC='\(device.mac ?? "nil")', current vendor='\(device.vendor ?? "nil")'")
+
+                      // Set MAC first
+                      device.mac = mac
+                      loggingCoordinator.log("DEBUG: Set device.mac = '\(mac)'")
+
+                      // Try to get vendor, but don't fail the entire update if it fails
+                      do {
+                          let vendor = try self.networkScanner.getVendor(from: mac)
+                          device.vendor = vendor
+                          loggingCoordinator.log("DEBUG: Vendor lookup successful: '\(vendor ?? "nil")'")
+                      } catch {
+                          loggingCoordinator.log("DEBUG: Vendor lookup failed for MAC '\(mac)': \(error.localizedDescription)")
+                          device.vendor = nil // Explicitly set to nil on failure
+                      }
+
+                      // Always update the device, even if vendor lookup failed
+                      loggingCoordinator.log("DEBUG: Updating device in repository - key='\(deviceKey)', MAC='\(device.mac ?? "nil")', vendor='\(device.vendor ?? "nil")'")
+                      await self.repository.updateDevice(key: deviceKey, device: device)
+                      await self.updatePublishedDevices()
+                      try await self.applyClassification(for: deviceKey)
+                      loggingCoordinator.log("DEBUG: Successfully updated device '\(deviceKey)' with MAC '\(mac)' and vendor '\(device.vendor ?? "unknown")'")
+                  }
+                  return
+              } else {
+                  loggingCoordinator.log("DEBUG: No MAC found for hostname='\(hostname)' at IP='\(ip)'")
+              }
+          } catch {
+              loggingCoordinator.log("DEBUG: MAC lookup failed for IP='\(ip)': \(error.localizedDescription)")
+              if let bonjourError = error as? BonjourScannerError {
+                  #if os(iOS)
+                  // Don't show error banner for MAC lookup failures on iOS since ARP is not available
+                  if case .macLookupFailed = bonjourError {
+                      // Silently ignore MAC lookup failures on iOS
+                   } else {
+                       DispatchQueue.main.async {
+                           self.currentError = bonjourError
+                       }
+                   }
+                   #else
+                   // On macOS, only show actual ARP command failures, not parsing errors
+                   if case .arpCommandFailed = bonjourError {
+                       DispatchQueue.main.async {
+                           self.currentError = bonjourError
+                       }
+                   }
+                   // Other errors (like macLookupFailed) are logged but not shown to user
+                   #endif
+              }
+          }
+
+         // If we couldn't get MAC on macOS, try iOS fallback
+         #if !os(macOS)
+         Task { [weak self] in
+             guard let self else { return }
+             do {
+                 // Try to find the device by hostname first, then by IP if that fails
+                 var deviceKey = hostname
+                 var device = await self.repository.getDevice(key: deviceKey)
+
+                 if device == nil {
+                     // If not found by hostname, try to find by IP
+                     if let existingDevice = await self.repository.findDeviceByIP(ip) {
+                         deviceKey = existingDevice.key
+                         device = existingDevice.device
                      }
                  }
-                 #else
-                 // On macOS, only show actual ARP command failures, not parsing errors
-                 if case .arpCommandFailed = bonjourError {
-                     DispatchQueue.main.async {
-                         self.currentError = bonjourError
-                     }
-                 }
-                 // Other errors (like arpResolutionFailed) are logged but not shown to user
-                 #endif
-            }
-        }
-    }
 
-    // MARK: - MAC/Vendor
-    private func pingAndGetMAC(for ip: String, hostname: String) {
-        guard !ip.contains(":") else {
-            loggingCoordinator.log("Skipping MAC lookup for IPv6 address: \(ip)")
-            return
-        }
-
-        loggingCoordinator.log("Attempting MAC lookup for \(hostname) at \(ip)")
-
-        // Try to get MAC address using network scanner
-        do {
-            if let mac = try networkScanner.getMAC(for: ip) {
-                loggingCoordinator.log("Found MAC \(mac) for \(hostname) at \(ip)")
-                Task { [weak self] in
-                    guard let self else { return }
-                    do {
-                        guard var device = await self.repository.getDevice(key: hostname) else {
-                            self.loggingCoordinator.log("Device not found for MAC update: \(hostname)")
-                            return
-                        }
-                        device.mac = mac
-                        device.vendor = try self.networkScanner.getVendor(from: mac)
-                        await self.repository.updateDevice(key: hostname, device: device)
-                        await self.updatePublishedDevices()
-                        try await self.applyClassification(for: hostname)
-                        loggingCoordinator.log("Updated \(hostname) with MAC \(mac) and vendor \(device.vendor ?? "unknown")")
-                    } catch {
-                        self.loggingCoordinator.log("MAC/vendor update failed for \(hostname): \(error.localizedDescription)")
-                    }
-                }
-                return
-            } else {
-                loggingCoordinator.log("No MAC found for \(hostname) at \(ip)")
-            }
-        } catch {
-            loggingCoordinator.log("MAC lookup failed for \(ip): \(error.localizedDescription)")
-            if let bonjourError = error as? BonjourScannerError {
-                #if os(iOS)
-                // Don't show error banner for MAC lookup failures on iOS since ARP is not available
-                if case .macLookupFailed = bonjourError {
-                    // Silently ignore MAC lookup failures on iOS
-                 } else {
-                     DispatchQueue.main.async {
-                         self.currentError = bonjourError
-                     }
+                 guard var device = device else {
+                     self.loggingCoordinator.log("Device not found for iOS MAC update: \(hostname)")
+                     return
                  }
-                 #else
-                 // On macOS, only show actual ARP command failures, not parsing errors
-                 if case .arpCommandFailed = bonjourError {
-                     DispatchQueue.main.async {
-                         self.currentError = bonjourError
-                     }
-                 }
-                 // Other errors (like macLookupFailed) are logged but not shown to user
-                 #endif
-            }
-        }
-
-        // Try to get MAC address using network scanner
-        do {
-            if let mac = try networkScanner.getMAC(for: ip) {
-                Task { [weak self] in
-                    guard let self else { return }
-                    do {
-                        guard var device = await self.repository.getDevice(key: hostname) else {
-                            self.loggingCoordinator.log("Device not found for MAC update: \(hostname)")
-                            return
-                        }
-                        device.mac = mac
-                        device.vendor = try self.networkScanner.getVendor(from: mac)
-                        await self.repository.updateDevice(key: hostname, device: device)
-                        await self.updatePublishedDevices()
-                        try await self.applyClassification(for: hostname)
-                    } catch {
-                        self.loggingCoordinator.log("MAC/vendor update failed for \(hostname): \(error.localizedDescription)")
-                    }
-                }
-                return
-            }
-        } catch {
-            loggingCoordinator.log("MAC lookup failed for \(ip): \(error.localizedDescription)")
-            if let bonjourError = error as? BonjourScannerError {
-                #if os(iOS)
-                // Don't show error banner for MAC lookup failures on iOS since ARP is not available
-                if case .macLookupFailed = bonjourError {
-                    // Silently ignore MAC lookup failures on iOS
-                 } else {
-                     DispatchQueue.main.async {
-                         self.currentError = bonjourError
-                     }
-                 }
-                 #else
-                 // On macOS, only show ARP command failures as errors, not parsing failures
-                 if case .arpCommandFailed = bonjourError {
-                     DispatchQueue.main.async {
-                         self.currentError = bonjourError
-                     }
-                 }
-                 // Other ARP-related errors (like macLookupFailed) are logged but not shown to user
-                 #endif
-            }
-        }
-
-        // If we couldn't get MAC on macOS, try iOS fallback
-        #if !os(macOS)
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                guard var device = await self.repository.getDevice(key: hostname) else {
-                    self.loggingCoordinator.log("Device not found for iOS MAC update: \(hostname)")
-                    return
-                }
-                device.mac = "Not available on iOS"
-                await self.repository.updateDevice(key: hostname, device: device)
-                await self.updatePublishedDevices()
-                try await self.applyClassification(for: hostname)
-            } catch {
-                self.loggingCoordinator.log("iOS MAC update failed for \(hostname): \(error.localizedDescription)")
-            }
-        }
-        #endif
-    }
+                 device.mac = "Not available on iOS"
+                 await self.repository.updateDevice(key: deviceKey, device: device)
+                 await self.updatePublishedDevices()
+                 try await self.applyClassification(for: deviceKey)
+             } catch {
+                 self.loggingCoordinator.log("iOS MAC update failed for \(hostname): \(error.localizedDescription)")
+             }
+         }
+         #endif
+     }
 
     // MARK: - Classification (delegated)
     func classifyDevice(hostname: String, services: Set<ServiceInfo>) async -> Classification {

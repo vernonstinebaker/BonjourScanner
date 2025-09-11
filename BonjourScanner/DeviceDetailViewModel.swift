@@ -1,11 +1,25 @@
 import Foundation
+import Combine
 
 class DeviceDetailViewModel: ObservableObject {
-    let device: Device
+    private let scanner: BonjourScanner
+    private let deviceKey: String
+    @Published var device: Device
 
-    init(device: Device) {
-        self.device = device
+    init(scanner: BonjourScanner, deviceKey: String, initialDevice: Device) {
+        self.scanner = scanner
+        self.deviceKey = deviceKey
+        self.device = initialDevice
+
+        // Observe device changes
+        scanner.objectWillChange.sink { [weak self] _ in
+            if let updatedDevice = scanner.devices[deviceKey] {
+                self?.device = updatedDevice
+            }
+        }.store(in: &cancellables)
     }
+
+    private var cancellables = Set<AnyCancellable>()
 
     // MARK: - Basic Info
     var cleanHostname: String {
@@ -19,7 +33,7 @@ class DeviceDetailViewModel: ObservableObject {
     }
 
     var primaryIPAddress: String? {
-        device.ips.sorted().first
+        device.bestDisplayIP
     }
 
     var allIPAddresses: [String] {

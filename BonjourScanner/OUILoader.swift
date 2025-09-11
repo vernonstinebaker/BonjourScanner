@@ -12,21 +12,52 @@ final class OUILoader {
 
     /// Load the OUI database from the bundled CSV file
     private func loadOUIDatabase() {
-        guard let url = Bundle.main.url(forResource: "oui", withExtension: "csv") else {
-            print("OUI database not found")
+        var url: URL?
+
+        // First try to load from app bundle (for production builds)
+        url = Bundle.main.url(forResource: "oui", withExtension: "csv")
+
+        // If not found in bundle, try to load from current directory (for development)
+        if url == nil {
+            let currentDirURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            url = currentDirURL.appendingPathComponent("oui.csv")
+
+            // If still not found, try relative to the executable
+            if !FileManager.default.fileExists(atPath: url!.path) {
+                if let exeURL = Bundle.main.executableURL {
+                    let exeDir = exeURL.deletingLastPathComponent()
+                    url = exeDir.appendingPathComponent("oui.csv")
+                }
+            }
+        }
+
+        guard let finalURL = url, FileManager.default.fileExists(atPath: finalURL.path) else {
             return
         }
 
         do {
-            let content = try String(contentsOf: url, encoding: .utf8)
+            let content = try String(contentsOf: finalURL, encoding: .utf8)
             var tempDict: [String: String] = [:]
 
-            for line in content.split(separator: "\n", omittingEmptySubsequences: true) {
+            // Try splitting on \r\n first (Windows line endings), then on \n
+            var lines: [String]
+            if content.contains("\r\n") {
+                lines = content.split(separator: "\r\n", omittingEmptySubsequences: true).map { String($0) }
+            } else {
+                lines = content.split(separator: "\n", omittingEmptySubsequences: true).map { String($0) }
+            }
+
+            for line in lines {
+                // Clean the line by removing carriage returns
+                let cleanLine = line.replacingOccurrences(of: "\r", with: "")
+
                 // Skip header line
-                if line.contains("Registry,Assignment,Organization Name") { continue }
+                if cleanLine.contains("Registry,Assignment,Organization Name") {
+                    continue
+                }
 
                 // Parse CSV line with quoted fields
-                let parts = parseCSVLine(String(line))
+                let parts = parseCSVLine(cleanLine)
                 guard parts.count >= 3 else { continue }
 
                 // parts[0] = Registry (e.g., "MA-L")
@@ -40,39 +71,51 @@ final class OUILoader {
             // Atomic update of the dictionary
             queue.async(flags: .barrier) {
                 self.ouiDict = tempDict
-                print("DEBUG: Loaded \(tempDict.count) OUI entries from database")
             }
         } catch {
-            print("Failed to load OUI database: \(error)")
+            // Silently fail
         }
     }
 
     /// Parse a CSV line with quoted fields
-    private func parseCSVLine(_ line: String) -> [String] {
-        // Very simple CSV parser - split on commas and clean up quotes
-        let parts = line.split(separator: ",", omittingEmptySubsequences: false)
-        return parts.map { part in
-            var cleaned = String(part)
-            // Remove surrounding quotes if present
-            if cleaned.hasPrefix("\"") && cleaned.hasSuffix("\"") {
-                cleaned = String(cleaned.dropFirst().dropLast())
+    func parseCSVLine(_ line: String) -> [String] {
+        // Simple CSV parsing - split on commas but handle quotes
+        var result: [String] = []
+        var current = ""
+        var inQuotes = false
+
+        for char in line {
+            switch char {
+            case "\"":
+                inQuotes.toggle()
+            case ",":
+                if !inQuotes {
+                    result.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
+                    current = ""
+                } else {
+                    current.append(char)
+                }
+            default:
+                current.append(char)
             }
-            // Replace double quotes with single quotes
-            cleaned = cleaned.replacingOccurrences(of: "\"\"", with: "\"")
-            return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
         }
+
+        // Add the last field
+        result.append(current.trimmingCharacters(in: .whitespacesAndNewlines))
+
+        return result
     }
 
     /// Get vendor name for a given MAC address
     /// - Parameter mac: MAC address string
     /// - Returns: Vendor name if found, nil otherwise
     func getVendor(for mac: String) -> String? {
-        // OUI is first 6 characters, uppercase, no colons
-        let oui = mac.prefix(6).replacingOccurrences(of: ":", with: "").uppercased()
+        // OUI is first 6 characters of MAC with colons removed, then uppercase
+        let oui = mac.replacingOccurrences(of: ":", with: "").prefix(6).uppercased()
         let vendor = queue.sync {
             ouiDict[oui]
         }
-        print("DEBUG: OUI lookup for MAC '\(mac)' -> OUI '\(oui)' -> Vendor: '\(vendor ?? "NOT FOUND")'")
+        print("DEBUG: OUI lookup - MAC: '\(mac)' -> OUI: '\(oui)' -> Vendor: '\(vendor ?? "NOT FOUND")' (Total OUIs loaded: \(ouiDict.count))")
         return vendor
     }
 

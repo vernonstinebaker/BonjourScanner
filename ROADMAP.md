@@ -20,6 +20,7 @@ Self-contained execution plan. After each discrete step: implement → build (no
 | Step 2 | 2025-09-10 | Added Pause / Resume / Refresh UI controls (ContentView) wired to scanner; decoupled from lifecycle; build verified. |
 | Step 3 | 2025-09-11 | Removed multicast entitlement to fix build issues; cleaned up SSID debugging from UI; fixed button colors; deleted unnecessary files. |
 | Step 4 | 2025-09-11 | **Device Model Extraction**: Extracted Device, DeviceTypeConfidence, Classification to dedicated Device.swift file; fixed all references across codebase; build verified successful. |
+| Step 5 | 2025-09-11 | **MAC Address Display Fix**: Fixed vendor lookup error handling to display MAC addresses even when OUI lookup fails; added comprehensive debug logging; added tests for MAC functionality; build verified successful. |
 
 ## 3. Current Sprint (Steps 1–4)
 | Step | Goal | Status | Acceptance Criteria |
@@ -28,6 +29,7 @@ Self-contained execution plan. After each discrete step: implement → build (no
 | 2 | Pause / Resume / Refresh controls | DONE | Buttons toggle state; refresh restarts only when not paused. |
 | 3 | Finalize separation + baseline tests | DONE | Classifier centralized; formatter authoritative; unit tests pass. |
 | 4 | Maintain living roadmap | DONE | Updated after each step. |
+| 5 | Fix MAC address display | DONE | MAC addresses now display even when vendor lookup fails; added comprehensive tests and debug logging. |
 
 ## 3.5 Deferred Issues (To Revisit Later)
 | Issue | Status | Notes |
@@ -310,7 +312,8 @@ Added network metadata display, manual scan controls (pause/resume/refresh), str
 - **BonjourScanner Simplification**: Successfully simplified BonjourScanner to focus on core discovery orchestration; reduced from 9+ responsibilities to 3 core responsibilities; achieved Single Responsibility Principle compliance; build verified successful
 - **Enhanced Error Handling**: Implemented comprehensive error handling system with user-friendly messages, UI feedback, and recovery options; added BonjourScannerErrors.swift with detailed error types; updated all components to use proper error handling; build verified successful
  - **Performance Optimization**: Implemented comprehensive performance improvements with background queue processing, cached filtering results, batched UI updates, and optimized repository access patterns; reduced main thread blocking and improved responsiveness; build verified successful
- - **Offline Mode Implementation**: Implemented iCloud Key-Value Storage for cross-device synchronization of device data; added offline indicators in UI; integrated local storage fallback; automatic save on device discovery; sync status display; build verified successful
+  - **Offline Mode Implementation**: Implemented iCloud Key-Value Storage for cross-device synchronization of device data; added offline indicators in UI; integrated local storage fallback; automatic save on device discovery; sync status display; build verified successful
+  - **MAC Address Display Fix**: Fixed critical issue where MAC addresses weren't displaying when vendor lookup failed; modified NetworkScanner.discoverDevice() to use try? for vendor lookup; added comprehensive debug logging for troubleshooting; added unit tests for MAC functionality; ensured MAC addresses display regardless of OUI database coverage; build verified successful
 
 ---
 Append future milestone notes below with date + summary.
