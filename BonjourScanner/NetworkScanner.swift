@@ -181,7 +181,8 @@ public class NetworkScanner {
         guard !output.contains("incomplete") else { return nil }
 
         // Look for MAC address pattern anywhere in the output
-        let macRegex = try NSRegularExpression(pattern: "[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}", options: [])
+        // Allow 1-2 hex characters per octet to handle cases like "0" instead of "00"
+        let macRegex = try NSRegularExpression(pattern: "[0-9a-fA-F]{1,2}(:[0-9a-fA-F]{1,2}){5}", options: [])
         let nsString = output as NSString
         let matches = macRegex.matches(in: output, options: [], range: NSRange(location: 0, length: nsString.length))
 
@@ -190,11 +191,8 @@ public class NetworkScanner {
             return macAddress
         }
 
-        // If we can't parse it, but the output doesn't contain "incomplete", log it but don't throw
-        if !output.trimmingCharacters(in: .whitespaces).isEmpty {
-            print("DEBUG: Could not parse MAC from ARP output: \(output)")
-            return nil
-        }
+        // If we can't parse it, but the output doesn't contain "incomplete", return nil
+        return nil
 
         throw BonjourScannerError.arpCommandFailed(output: output)
     }
