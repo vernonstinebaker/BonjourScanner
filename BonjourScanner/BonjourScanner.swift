@@ -51,8 +51,9 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         if !fallbackStarted { startFallbackBrowsers() }
 
         // Performance optimization: move ARP scanning to dedicated network queue
-        if networkInfo.hasVPN && !arpScanPerformed {
-            loggingCoordinator.log("VPN detected, starting ARP subnet scanning as fallback")
+        // ARP scanning helps fill in MAC addresses for devices discovered via Bonjour
+        if !arpScanPerformed {
+            loggingCoordinator.log("Starting ARP subnet scanning to discover device MAC addresses")
             arpScanPerformed = true
             networkQueue.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.scanLocalSubnet()
@@ -357,7 +358,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private func scanLocalSubnet() {
         do {
             let subnetIPs = try networkScanner.scanLocalSubnet()
-            loggingCoordinator.log("Scanning subnet with \(subnetIPs.count) IPs")
+            loggingCoordinator.log("ARP scanning subnet with \(subnetIPs.count) IPs")
 
             for ip in subnetIPs {
                 DispatchQueue.global().async { [weak self] in
@@ -365,7 +366,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                 }
             }
         } catch {
-            loggingCoordinator.log("Subnet scanning failed: \(error.localizedDescription)")
+            loggingCoordinator.log("ARP subnet scanning failed: \(error.localizedDescription)")
             DispatchQueue.main.async { [weak self] in
                 if let bonjourError = error as? BonjourScannerError {
                     self?.currentError = bonjourError
@@ -412,7 +413,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                     self.loggingCoordinator.log("Device classification failed for \(hostname): \(error.localizedDescription)")
                 }
             }
-            loggingCoordinator.log("Discovered device via ARP: \(ip) -> \(discovery.mac ?? "unknown")")
+            loggingCoordinator.log("ARP discovered device: \(ip) -> MAC: \(discovery.mac ?? "unknown"), Vendor: \(discovery.vendor ?? "unknown")")
         } catch {
             loggingCoordinator.log("ARP discovery failed for \(ip): \(error.localizedDescription)")
             if let bonjourError = error as? BonjourScannerError {
@@ -443,6 +444,57 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         guard !ip.contains(":") else {
             loggingCoordinator.log("Skipping MAC lookup for IPv6 address: \(ip)")
             return
+        }
+
+        loggingCoordinator.log("Attempting MAC lookup for \(hostname) at \(ip)")
+
+        // Try to get MAC address using network scanner
+        do {
+            if let mac = try networkScanner.getMAC(for: ip) {
+                loggingCoordinator.log("Found MAC \(mac) for \(hostname) at \(ip)")
+                Task { [weak self] in
+                    guard let self else { return }
+                    do {
+                        guard var device = await self.repository.getDevice(key: hostname) else {
+                            self.loggingCoordinator.log("Device not found for MAC update: \(hostname)")
+                            return
+                        }
+                        device.mac = mac
+                        device.vendor = try self.networkScanner.getVendor(from: mac)
+                        await self.repository.updateDevice(key: hostname, device: device)
+                        await self.updatePublishedDevices()
+                        try await self.applyClassification(for: hostname)
+                        loggingCoordinator.log("Updated \(hostname) with MAC \(mac) and vendor \(device.vendor ?? "unknown")")
+                    } catch {
+                        self.loggingCoordinator.log("MAC/vendor update failed for \(hostname): \(error.localizedDescription)")
+                    }
+                }
+                return
+            } else {
+                loggingCoordinator.log("No MAC found for \(hostname) at \(ip)")
+            }
+        } catch {
+            loggingCoordinator.log("MAC lookup failed for \(ip): \(error.localizedDescription)")
+            if let bonjourError = error as? BonjourScannerError {
+                #if os(iOS)
+                // Don't show error banner for MAC lookup failures on iOS since ARP is not available
+                if case .macLookupFailed = bonjourError {
+                    // Silently ignore MAC lookup failures on iOS
+                 } else {
+                     DispatchQueue.main.async {
+                         self.currentError = bonjourError
+                     }
+                 }
+                 #else
+                 // On macOS, only show actual ARP command failures, not parsing errors
+                 if case .arpCommandFailed = bonjourError {
+                     DispatchQueue.main.async {
+                         self.currentError = bonjourError
+                     }
+                 }
+                 // Other errors (like macLookupFailed) are logged but not shown to user
+                 #endif
+            }
         }
 
         // Try to get MAC address using network scanner
