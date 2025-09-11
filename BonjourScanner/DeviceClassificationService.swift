@@ -1,0 +1,59 @@
+// DeviceClassificationService.swift
+// Handles device classification and updates
+
+import Foundation
+
+/// Service for classifying devices and managing classification updates
+class DeviceClassificationService {
+    private let repository: DeviceRepository.Repository
+
+    init(repository: DeviceRepository.Repository) {
+        self.repository = repository
+    }
+
+    /// Classifies a device based on hostname and services
+    func classifyDevice(hostname: String, services: Set<ServiceInfo>) async -> Classification {
+        let device = await repository.getDevice(key: hostname)
+        let ctx = DeviceClassifier.Context(
+            hostname: hostname,
+            vendor: device?.vendor,
+            modelHint: device?.modelHint,
+            services: services
+        )
+        let result = DeviceClassifier.classify(ctx)
+
+        // Map DeviceClassifier confidence to our DeviceTypeConfidence
+        let confidence = mapConfidence(result.confidence)
+        return Classification(type: result.type, confidence: confidence, reason: result.reason)
+    }
+
+    /// Applies classification to a device and updates it in the repository
+    func applyClassification(for key: String) async {
+        guard var device = await repository.getDevice(key: key) else { return }
+
+        let classification = await classifyDevice(hostname: device.hostname, services: device.services)
+
+        if let deviceType = classification.type {
+            let shouldUpdate = device.deviceType == nil ||
+                              classification.confidence >= device.deviceTypeConfidence ||
+                              (device.deviceType == deviceType && classification.confidence > device.deviceTypeConfidence)
+
+            if shouldUpdate {
+                device.deviceType = deviceType
+                device.deviceTypeConfidence = classification.confidence
+                device.classificationReason = classification.reason
+                await repository.updateDevice(key: key, device: device)
+            }
+        }
+    }
+
+    /// Maps DeviceClassifier.DeviceTypeConfidence to DeviceTypeConfidence
+    private func mapConfidence(_ confidence: DeviceClassifier.DeviceTypeConfidence) -> DeviceTypeConfidence {
+        switch confidence {
+        case .unknown: return .unknown
+        case .low: return .low
+        case .medium: return .medium
+        case .high: return .high
+        }
+    }
+}

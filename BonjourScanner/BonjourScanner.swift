@@ -5,6 +5,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private let repository = DeviceRepository.Repository()
     private let logger = LoggingService.Logger(maxSize: 400)
     private let networkScanner = NetworkScanner()
+    private var classificationService: DeviceClassificationService
     private let snapshotStore = SnapshotStore.Store(fileURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("devices_snapshot.json"))
     private let networkInfo = NetworkInfoService()
     private let wildcardBrowser = NetServiceBrowser()
@@ -20,7 +21,11 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
 
 
-    override init() { super.init(); wildcardBrowser.delegate = self }
+    override init() {
+        self.classificationService = DeviceClassificationService(repository: repository)
+        super.init()
+        wildcardBrowser.delegate = self
+    }
 
     // MARK: - Controls
     func startBrowsing() {
@@ -359,48 +364,14 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         #endif
     }
 
-
-
-
-
-
-
     // MARK: - Classification (delegated)
     func classifyDevice(hostname: String, services: Set<ServiceInfo>) async -> Classification {
-        let device = await repository.getDevice(key: hostname)
-        let ctx = DeviceClassifier.Context(
-            hostname: hostname,
-            vendor: device?.vendor,
-            modelHint: device?.modelHint,
-            services: services
-        )
-        let r = DeviceClassifier.classify(ctx)
-        func map(_ c: DeviceClassifier.DeviceTypeConfidence) -> DeviceTypeConfidence {
-            switch c {
-            case .unknown: return .unknown
-            case .low: return .low
-            case .medium: return .medium
-            case .high: return .high
-            }
-        }
-        return Classification(type: r.type, confidence: map(r.confidence), reason: r.reason)
+        await classificationService.classifyDevice(hostname: hostname, services: services)
     }
 
     internal func applyClassification(for key: String) async {
-        guard var device = await repository.getDevice(key: key) else { return }
-        let c = await classifyDevice(hostname: device.hostname, services: device.services)
-        if let t = c.type {
-            let shouldUpdate = device.deviceType == nil ||
-                              c.confidence >= device.deviceTypeConfidence ||
-                              (device.deviceType == t && c.confidence > device.deviceTypeConfidence)
-            if shouldUpdate {
-                device.deviceType = t
-                device.deviceTypeConfidence = c.confidence
-                device.classificationReason = c.reason
-                await repository.updateDevice(key: key, device: device)
-                await updatePublishedDevices()
-            }
-        }
+        await classificationService.applyClassification(for: key)
+        await updatePublishedDevices()
     }
 
     // MARK: - Service Display Names
