@@ -14,8 +14,16 @@ public struct Device: Codable, Equatable {
     public var modelHint: String?
     public var deviceTypeConfidence: DeviceTypeConfidence = .unknown
     public var classificationReason: String?
+    public var firstSeen: Date?
+    public var lastSeen: Date?
 
-    public init(hostname: String, ips: Set<String>, services: Set<ServiceInfo>, mac: String? = nil, vendor: String? = nil, deviceType: String? = nil, modelHint: String? = nil, deviceTypeConfidence: DeviceTypeConfidence = .unknown, classificationReason: String? = nil) {
+    /// Determines if the device is considered online based on recent activity
+    public var isOnline: Bool {
+        guard let lastSeen = lastSeen else { return false }
+        return Date().timeIntervalSince(lastSeen) < 300 // 5 minutes
+    }
+
+    public init(hostname: String, ips: Set<String>, services: Set<ServiceInfo>, mac: String? = nil, vendor: String? = nil, deviceType: String? = nil, modelHint: String? = nil, deviceTypeConfidence: DeviceTypeConfidence = .unknown, classificationReason: String? = nil, firstSeen: Date? = nil, lastSeen: Date? = nil) {
         self.hostname = hostname
         self.ips = ips
         self.services = services
@@ -25,6 +33,8 @@ public struct Device: Codable, Equatable {
         self.modelHint = modelHint
         self.deviceTypeConfidence = deviceTypeConfidence
         self.classificationReason = classificationReason
+        self.firstSeen = firstSeen
+        self.lastSeen = lastSeen
     }
 
 
@@ -63,7 +73,9 @@ public struct Device: Codable, Equatable {
         lhs.deviceType == rhs.deviceType &&
         lhs.modelHint == rhs.modelHint &&
         lhs.deviceTypeConfidence == rhs.deviceTypeConfidence &&
-        lhs.classificationReason == rhs.classificationReason
+        lhs.classificationReason == rhs.classificationReason &&
+        lhs.firstSeen == rhs.firstSeen &&
+        lhs.lastSeen == rhs.lastSeen
     }
 }
 

@@ -33,32 +33,33 @@ struct ContentView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
                          // Use filtered devices if we have live devices, otherwise use offline devices
-                         let effectiveDevices = devicesViewModel.devices.isEmpty && devicesViewModel.isOfflineMode ?
-                             devicesViewModel.offlineDevices : devicesViewModel.filteredDevices
-
-                         if effectiveDevices.isEmpty {
+                  if devicesViewModel.filteredDevices.isEmpty {
                             if devicesViewModel.isOfflineMode {
                                 Text("No offline devices available")
                                     .foregroundStyle(.secondary)
                                     .padding(.top, 40)
-                            } else if !devicesViewModel.searchText.isEmpty || devicesViewModel.selectedDeviceType != nil || devicesViewModel.selectedVendor != nil {
-                                Text("No devices match your search criteria")
-                                    .foregroundStyle(.secondary)
-                                    .padding(.top, 40)
-                            } else {
-                                Text("No devices discovered yet. (Give it a few seconds)")
-                                    .foregroundStyle(.secondary)
-                                    .padding(.top, 40)
-                            }
-                         } else {
-                             ForEach(effectiveDevices.keys.sorted(), id: \.self) { key in
-                                 if let device = effectiveDevices[key] {
-                                     DeviceCardView(scanner: scanner, device: device, accentGreen: accentGreen, cardBackground: cardBackground)
-                                         .padding(.horizontal)
-                                         .onTapGesture { selectedDeviceKey = key }
-                                 }
+                             } else if !devicesViewModel.searchText.isEmpty || devicesViewModel.selectedDeviceType != nil || devicesViewModel.selectedVendor != nil {
+                                 Text("No devices match your search criteria")
+                                     .foregroundStyle(.secondary)
+                                     .padding(.top, 40)
+                             } else if devicesViewModel.isOfflineMode {
+                                 Text("No offline devices available")
+                                     .foregroundStyle(.secondary)
+                                     .padding(.top, 40)
+                             } else {
+                                 Text("No devices discovered yet. (Give it a few seconds)")
+                                     .foregroundStyle(.secondary)
+                                     .padding(.top, 40)
                              }
-                         }
+                          } else {
+                              ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
+                                  if let device = devicesViewModel.filteredDevices[key] {
+                                      DeviceCardView(scanner: scanner, device: device, accentGreen: accentGreen, cardBackground: cardBackground)
+                                          .padding(.horizontal)
+                                          .onTapGesture { selectedDeviceKey = key }
+                                  }
+                              }
+                          }
                         Color.clear.frame(height: 140)
                     }.padding(.top, 6)
                 }
@@ -218,15 +219,10 @@ struct ContentView: View {
         VStack(spacing: 0) {
             Rectangle().fill(Color.white.opacity(0.03)).frame(height: 1)
                 .padding(.horizontal, 6).padding(.bottom, 8)
-            HStack(spacing: 0) {
-                 let effectiveDevices = devicesViewModel.devices.isEmpty && devicesViewModel.isOfflineMode ?
-                     devicesViewModel.offlineDevices : devicesViewModel.devices
-                 let deviceCount = effectiveDevices.count
-                 let onlineCount = effectiveDevices.values.filter { !$0.ips.isEmpty }.count
-                 let serviceCount = effectiveDevices.values.reduce(0) { partial, device in
-                     let uniqueNames = Set(device.services.map { $0.displayName })
-                     return partial + uniqueNames.count
-                 }
+             HStack(spacing: 0) {
+                  let deviceCount = devicesViewModel.deviceCount
+                  let onlineCount = devicesViewModel.onlineCount
+                  let serviceCount = devicesViewModel.serviceCount
 
                 StatView(number: deviceCount, title: devicesViewModel.isOfflineMode ? "Offline" : "Devices", accentGreen: accentGreen).frame(maxWidth: .infinity)
                 Divider().background(Color.white.opacity(0.03)).frame(height: 60)

@@ -5,8 +5,9 @@ class ICloudKeyValueStore {
     static let shared = ICloudKeyValueStore()
 
     private let store = NSUbiquitousKeyValueStore.default
-    private let devicesKey = "devices"
-    private let lastSyncKey = "lastSync"
+    private var currentNetwork: String?
+    private var devicesKey: String { "devices-\(currentNetwork ?? "unknown")" }
+    private var lastSyncKey: String { "lastSync-\(currentNetwork ?? "unknown")" }
 
     private init() {
         // Listen for iCloud changes
@@ -17,6 +18,10 @@ class ICloudKeyValueStore {
             object: store
         )
         store.synchronize()
+    }
+
+    func setNetwork(_ network: String) {
+        currentNetwork = network
     }
 
     deinit {

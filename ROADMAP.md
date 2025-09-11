@@ -1,5 +1,5 @@
 # BonjourScanner ROADMAP
-_Last Updated: 2025-09-11_
+_Last Updated: 2025-09-12_
 **Status: Core Architecture COMPLETE ✅ - Ready for production use**
 
 ## 0. Purpose
@@ -39,6 +39,11 @@ Self-contained execution plan. After each discrete step: implement → build (no
 | 7 | Add dynamic device icons | DONE | Device cards now show appropriate icons based on device type classification. |
 | 8 | Fix network IP display | DONE | Local IP now displays instead of VPN IP when both are available. |
 | 9 | Add IP address sorting | DONE | Device list sorted by IP address by default for better organization. |
+| 10 | Network-specific KV store | DONE | iCloud and local storage use network-specific keys for better organization. |
+| 11 | Online/offline status | DONE | Devices show online status based on recent activity within 5 minutes. |
+| 12 | Saving status indicator | DONE | UI shows saving status during KV store operations. |
+| 13 | Faster startup loading | DONE | Offline data loads immediately with fallback to unknown network. |
+| 14 | Periodic saving | DONE | Saves to KV store every 5 minutes instead of on every change. |
 | 10 | **Optimize Discovery Sequence** | ✅ COMPLETED | Fast operations first: KV load → Bonjour → ARP table → OUI lookups |
 | 11 | **Reduce NetworkInfoService Calls** | ✅ COMPLETED | Cache WiFi info, reduce redundant SSID lookups |
 | 12 | **Optimize ARP Discovery Logging** | ✅ COMPLETED | Reduce verbose logging for expected failures |
@@ -397,7 +402,13 @@ Added network metadata display, manual scan controls (pause/resume/refresh), str
 - **Enhanced Error Handling**: Implemented comprehensive error handling system with user-friendly messages, UI feedback, and recovery options; added BonjourScannerErrors.swift with detailed error types; updated all components to use proper error handling; build verified successful
  - **Performance Optimization**: Implemented comprehensive performance improvements with background queue processing, cached filtering results, batched UI updates, and optimized repository access patterns; reduced main thread blocking and improved responsiveness; build verified successful
   - **Offline Mode Implementation**: Implemented iCloud Key-Value Storage for cross-device synchronization of device data; added offline indicators in UI; integrated local storage fallback; automatic save on device discovery; sync status display; build verified successful
-  - **MAC Address Display Fix**: Fixed critical issue where MAC addresses weren't displaying when vendor lookup failed; modified NetworkScanner.discoverDevice() to use try? for vendor lookup; added comprehensive debug logging for troubleshooting; added unit tests for MAC functionality; ensured MAC addresses display regardless of OUI database coverage; build verified successful
+   - **MAC Address Display Fix**: Fixed critical issue where MAC addresses weren't displaying when vendor lookup failed; modified NetworkScanner.discoverDevice() to use try? for vendor lookup; added comprehensive debug logging for troubleshooting; added unit tests for MAC functionality; ensured MAC addresses display regardless of OUI database coverage; build verified successful
+   - **Network-Specific KV Store**: Implemented network-specific keys for iCloud and local storage (e.g., "devices-192.168.1"); ensures device data is organized by network; automatic network detection and key generation; build verified successful
+   - **Online/Offline Status**: Added isOnline property to Device model based on recent activity (within 5 minutes); devices loaded from KV store appear offline initially, then online when rediscovered; updated UI to use online status for device counts and indicators; build verified successful
+   - **Saving Status Indicator**: Added isSaving published property to DevicesViewModel; UI can show saving status during KV store operations; provides user feedback during save operations; build verified successful
+   - **Faster Startup Loading**: Modified initialization to load offline data immediately with fallback to "unknown" network if primary IP not detected; reduces startup time and ensures device list populates quickly; build verified successful
+   - **Periodic Saving**: Changed from saving on every device change to periodic saving every 5 minutes; reduces KV store churn and improves performance; maintains data persistence; build verified successful
+   - **Numerical IP Sorting**: Implemented proper numerical IP address comparison for device sorting; fixes incorrect sorting where "192.168.1.10" would appear before "192.168.1.2"; build verified successful
 
 ---
 Append future milestone notes below with date + summary.

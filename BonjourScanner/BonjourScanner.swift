@@ -8,7 +8,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private var classificationService: DeviceClassificationService
     private let persistenceService: PersistenceService
     private var loggingCoordinator: LoggingCoordinator!
-    private let networkInfo = NetworkInfoService()
+    public let networkInfo = NetworkInfoService()
     private let wildcardBrowser = NetServiceBrowser()
     private var serviceBrowsers: [String: NetServiceBrowser] = [:]
     private var discoveredServices: [String: [NetService]] = [:]
@@ -20,6 +20,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private var updateTimer: Timer?
     internal var fallbackStarted = false
     private var arpScanPerformed = false
+    private var hasLoadedOffline = false
 
     // Performance optimization: background queue for network operations
     private let networkQueue = DispatchQueue(label: "com.bonjourscanner.network", qos: .userInitiated)
@@ -28,7 +29,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     // Performance optimization: batch UI updates
     private var pendingUpdates: [String: Device] = [:]
     private var updateWorkItem: DispatchWorkItem?
-    private var lastUIUpdateTime: Date = Date()
+    private var lastUIUpdateTime: Date = Date.distantPast
 
     // Offline mode: periodic save timer
     private var offlineSaveTimer: Timer?
@@ -233,6 +234,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     // MARK: - Public Interface (using Command pattern)
 
     func startBrowsing() {
+        if !hasLoadedOffline { return }
         Task {
             do {
                 try await StartBrowsingCommand(scanner: self).execute()
@@ -240,6 +242,10 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                 loggingCoordinator.log("Failed to start browsing: \(error.localizedDescription)")
             }
         }
+    }
+
+    func setLoadedOffline() {
+        hasLoadedOffline = true
     }
 
     func pause() {
@@ -283,10 +289,25 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     }
 
     // MARK: - Offline Mode
-    private func saveOfflineData() {
+    func saveOfflineData() {
         // Save current devices to offline storage
-        // This will be called by DevicesViewModel or directly
-        // For now, we'll trigger it through the view model when needed
+        Task {
+            let currentDevices = await MainActor.run { devices }
+            let iCloudStore = ICloudKeyValueStore.shared
+
+            // Save to iCloud if available
+            if iCloudStore.isICloudAvailable {
+                iCloudStore.saveDevices(currentDevices)
+            }
+
+            // Always save to local storage as fallback
+            do {
+                let data = try JSONEncoder().encode(currentDevices)
+                UserDefaults.standard.set(data, forKey: "localDevices")
+            } catch {
+                loggingCoordinator.log("Failed to save to local storage: \(error)")
+            }
+        }
     }
 
     func enableOfflineMode() {
@@ -297,6 +318,34 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                 self?.saveOfflineData()
             }
         }
+    }
+
+    /// Merges offline devices with current devices, preserving firstSeen dates
+    func mergeOfflineDevices(_ offlineDevices: [String: Device]) async {
+        let liveDevices = await MainActor.run { devices }
+        var mergedDevices = liveDevices
+
+        for (key, offlineDevice) in offlineDevices {
+            if let liveDevice = mergedDevices[key] {
+                // Merge live device with offline data, preserving firstSeen
+                var mergedDevice = liveDevice
+                if mergedDevice.firstSeen == nil {
+                    mergedDevice.firstSeen = offlineDevice.firstSeen
+                }
+                // Keep live device's lastSeen as it's more recent
+                mergedDevices[key] = mergedDevice
+            } else {
+                // Add offline device if not present live
+                mergedDevices[key] = offlineDevice
+            }
+        }
+
+        // Update repository with merged data
+        for (key, device) in mergedDevices {
+            await repository.updateDevice(key: key, device: device)
+        }
+
+        await updatePublishedDevices()
     }
 
     func disableOfflineMode() {
@@ -311,7 +360,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         // Rate limiting: don't update UI more than once per 500ms during heavy discovery
         let now = Date()
         let timeSinceLastUpdate = now.timeIntervalSince(lastUIUpdateTime)
-        let delay: TimeInterval = timeSinceLastUpdate < 0.5 ? 0.5 : 0.2
+        let delay: TimeInterval = lastUIUpdateTime == Date.distantPast ? 0 : (timeSinceLastUpdate < 0.5 ? 0.5 : 0.2)
 
         let workItem = DispatchWorkItem { [weak self] in
             Task { [weak self] in
@@ -563,24 +612,26 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                       actualDeviceKey = capturedDeviceKey
                   }
 
-                       let existing = await self.repository.getDevice(key: actualDeviceKey)
+                        let existing = await self.repository.getDevice(key: actualDeviceKey)
+                        let now = Date()
 
-                        let device = await MainActor.run {
-                            var device = existing ?? Device(hostname: capturedHost, ips: Set(capturedIpv4 + capturedIpv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: capturedModel)
+                         let device = await MainActor.run {
+                             var device = existing ?? Device(hostname: capturedHost, ips: Set(capturedIpv4 + capturedIpv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: capturedModel, firstSeen: now, lastSeen: now)
 
-                            if let m = capturedModel, device.modelHint == nil {
-                                device.modelHint = m
-                            }
-                            device.ips.formUnion(capturedIpv4 + capturedIpv6)
-                            device.services.insert(capturedServiceInfo)
+                             if let m = capturedModel, device.modelHint == nil {
+                                 device.modelHint = m
+                             }
+                             device.ips.formUnion(capturedIpv4 + capturedIpv6)
+                             device.services.insert(capturedServiceInfo)
+                             device.lastSeen = now // Update last seen when services are added
 
-                            // Only log device storage for new devices or significant changes
-                            if existing == nil {
-                                self.loggingCoordinator.log("DEBUG: New device discovered - key='\(actualDeviceKey)', IPs=\(device.ips)")
-                            }
+                             // Only log device storage for new devices or significant changes
+                             if existing == nil {
+                                 self.loggingCoordinator.log("DEBUG: New device discovered - key='\(actualDeviceKey)', IPs=\(device.ips)")
+                             }
 
-                            return device
-                        }
+                             return device
+                         }
 
                        await self.repository.updateDevice(key: actualDeviceKey, device: device)
 
@@ -638,11 +689,12 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                         var updatedDevice = existingDevice.device
 
                         // Only update if MAC is missing or different
-                        if updatedDevice.mac == nil || updatedDevice.mac != macString {
-                            updatedDevice.mac = macString
+                         if updatedDevice.mac == nil || updatedDevice.mac != macString {
+                             updatedDevice.mac = macString
+                             updatedDevice.lastSeen = Date() // Update last seen when MAC is updated from ARP
 
-                            // Update device with MAC in background
-                            await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
+                             // Update device with MAC in background
+                             await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
 
                             // Log on main thread
                             if existingDevice.device.mac == nil {
@@ -657,11 +709,12 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                             Task { @MainActor in
                                 do {
                                     if let vendor = try self.networkScanner.getVendor(from: macForVendor) {
-                                        if var deviceToUpdate = await self.repository.getDevice(key: deviceKeyForVendor) {
-                                            deviceToUpdate.vendor = vendor
-                                            await self.repository.updateDevice(key: deviceKeyForVendor, device: deviceToUpdate)
-                                            await self.updatePublishedDevices()
-                                        }
+                                         if var deviceToUpdate = await self.repository.getDevice(key: deviceKeyForVendor) {
+                                             deviceToUpdate.vendor = vendor
+                                             deviceToUpdate.lastSeen = Date() // Update last seen when vendor is updated from ARP
+                                             await self.repository.updateDevice(key: deviceKeyForVendor, device: deviceToUpdate)
+                                             await self.updatePublishedDevices()
+                                         }
                                     }
                                 } catch {
                                     // Vendor lookup failed - this is expected for many MACs
@@ -742,29 +795,31 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
                    do {
                        // Check if we already have this device
-                       if let existingDevice = await self.repository.findDeviceByIP(ip) {
-                           // Update existing device with MAC if not present
-                           if existingDevice.device.mac == nil {
-                               var updatedDevice = existingDevice.device
-                               updatedDevice.mac = discovery.mac
-                               updatedDevice.vendor = discovery.vendor
-                               await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
-                               await self.updatePublishedDevices()
-                               try await self.applyClassification(for: existingDevice.key)
+                        if let existingDevice = await self.repository.findDeviceByIP(ip) {
+                            // Update existing device with MAC if not present
+                            if existingDevice.device.mac == nil {
+                                var updatedDevice = existingDevice.device
+                                updatedDevice.mac = discovery.mac
+                                updatedDevice.vendor = discovery.vendor
+                                updatedDevice.lastSeen = Date() // Update last seen when MAC is found
+                                await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
+                                await self.updatePublishedDevices()
+                                try await self.applyClassification(for: existingDevice.key)
 
-                               // Log successful MAC updates for existing devices
-                               loggingCoordinator.log("🔗 ARP: Updated \(existingDevice.key) with MAC \(discovery.mac ?? "unknown")")
-                           }
-                       } else {
-                           // Create new device
-                           let device = Device(hostname: hostname, ips: [ip], services: [], mac: discovery.mac, vendor: discovery.vendor)
-                           await self.repository.updateDevice(key: hostname, device: device)
-                           await self.updatePublishedDevices()
-                           try await self.applyClassification(for: hostname)
+                                // Log successful MAC updates for existing devices
+                                loggingCoordinator.log("🔗 ARP: Updated \(existingDevice.key) with MAC \(discovery.mac ?? "unknown")")
+                            }
+                        } else {
+                            // Create new device
+                            let now = Date()
+                            let device = Device(hostname: hostname, ips: [ip], services: [], mac: discovery.mac, vendor: discovery.vendor, firstSeen: now, lastSeen: now)
+                            await self.repository.updateDevice(key: hostname, device: device)
+                            await self.updatePublishedDevices()
+                            try await self.applyClassification(for: hostname)
 
-                           // Log new device discoveries
-                           loggingCoordinator.log("🆕 ARP: New device '\(hostname)' at '\(ip)' - MAC: \(discovery.mac ?? "unknown")")
-                       }
+                            // Log new device discoveries
+                            loggingCoordinator.log("🆕 ARP: New device '\(hostname)' at '\(ip)' - MAC: \(discovery.mac ?? "unknown")")
+                        }
                   } catch {
                       // Only log classification failures, not ARP failures
                       loggingCoordinator.log("⚠️ Classification failed for '\(hostname)': \(error.localizedDescription)")
@@ -847,8 +902,9 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                                return
                            }
 
-                           // Set MAC
-                           device.mac = mac
+                            // Set MAC
+                            device.mac = mac
+                            device.lastSeen = Date() // Update last seen when MAC is updated
 
                            // Update device with MAC in background
                            await self.repository.updateDevice(key: deviceKey, device: device)
@@ -876,11 +932,12 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                                do {
                                    if let vendor = try self.networkScanner.getVendor(from: macForVendor) {
                                        // Update device with vendor info
-                                       if var deviceToUpdate = await self.repository.getDevice(key: deviceKey) {
-                                           deviceToUpdate.vendor = vendor
-                                           await self.repository.updateDevice(key: deviceKey, device: deviceToUpdate)
-                                           await self.updatePublishedDevices()
-                                       }
+                                        if var deviceToUpdate = await self.repository.getDevice(key: deviceKey) {
+                                            deviceToUpdate.vendor = vendor
+                                            deviceToUpdate.lastSeen = Date() // Update last seen when vendor is found
+                                            await self.repository.updateDevice(key: deviceKey, device: deviceToUpdate)
+                                            await self.updatePublishedDevices()
+                                        }
                                    }
                                } catch {
                                    // Vendor lookup failed - this is expected for many MACs
@@ -938,10 +995,11 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                      self.loggingCoordinator.log("Device not found for iOS MAC update: \(hostname)")
                      return
                  }
-                 device.mac = "Not available on iOS"
-                 await self.repository.updateDevice(key: deviceKey, device: device)
-                 await self.updatePublishedDevices()
-                 try await self.applyClassification(for: deviceKey)
+                  device.mac = "Not available on iOS"
+                  device.lastSeen = Date() // Update last seen on iOS MAC update
+                  await self.repository.updateDevice(key: deviceKey, device: device)
+                  await self.updatePublishedDevices()
+                  try await self.applyClassification(for: deviceKey)
              } catch {
                  self.loggingCoordinator.log("iOS MAC update failed for \(hostname): \(error.localizedDescription)")
              }

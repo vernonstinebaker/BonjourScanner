@@ -15,6 +15,7 @@ class DevicesViewModel: ObservableObject {
     @Published var isOfflineMode = false
     @Published var lastSyncDate: Date?
     @Published var iCloudAvailable = false
+    @Published var isSaving = false
 
     // Performance optimization: cache filtered results
     private var cachedFilteredDevices: [String: Device]?
@@ -23,12 +24,54 @@ class DevicesViewModel: ObservableObject {
     private var cacheInvalidationWorkItem: DispatchWorkItem?
 
     private let iCloudStore = ICloudKeyValueStore.shared
-    private let localStorageKey = "localDevices"
+    private var currentNetwork: String?
+    private var localStorageKey: String { "localDevices-\(currentNetwork ?? "unknown")" }
 
     init(scanner: BonjourScanner) {
         self.scanner = scanner
         self.iCloudAvailable = iCloudStore.isICloudAvailable
         self.lastSyncDate = iCloudStore.lastSyncDate
+
+        // Set initial network if available
+        let primaryIP = scanner.networkInfo.primaryIPAddress
+        var previousNetwork: String? = nil
+        if primaryIP != "—", let network = getNetworkFromIP(primaryIP) {
+            currentNetwork = network
+            iCloudStore.setNetwork(network)
+            previousNetwork = network
+            // Load offline data if network is available
+            Task {
+                await loadOfflineData()
+                scanner.setLoadedOffline()
+                scanner.startBrowsing()
+            }
+        } else {
+            // Load with unknown network to show any stored devices quickly
+            currentNetwork = "unknown"
+            iCloudStore.setNetwork("unknown")
+            Task {
+                await loadOfflineData()
+                scanner.setLoadedOffline()
+                scanner.startBrowsing()
+            }
+        }
+
+        // Observe network changes
+        scanner.networkInfo.$primaryIPAddress.sink { [weak self] ip in
+            if ip != "—", let network = self?.getNetworkFromIP(ip), network != self?.currentNetwork {
+                let wasNil = self?.currentNetwork == nil
+                self?.currentNetwork = network
+                self?.iCloudStore.setNetwork(network)
+                if wasNil || previousNetwork != network {
+                    Task {
+                        await self?.loadOfflineData()
+                        self?.scanner.setLoadedOffline()
+                        self?.scanner.startBrowsing()
+                    }
+                }
+                previousNetwork = network
+            }
+        }.store(in: &cancellables)
 
         // Performance optimization: observe device changes with debounced cache invalidation
         scanner.objectWillChange
@@ -37,15 +80,25 @@ class DevicesViewModel: ObservableObject {
                 self?.scheduleCacheInvalidation()
             }.store(in: &cancellables)
 
-        // Observe device changes to save offline data
+        // Observe device changes to update offline mode
         scanner.$devices.sink { [weak self] devices in
             DispatchQueue.main.async {
                 if !devices.isEmpty {
-                    self?.isOfflineMode = false // Exit offline mode when live devices are found
-                    self?.saveOfflineData()
+                    self?.isOfflineMode = false
+                } else if !(self?.offlineDevices.isEmpty ?? true) {
+                    self?.isOfflineMode = true
                 }
             }
         }.store(in: &cancellables)
+
+        // Periodic save to offline storage
+        let saveTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.saveOfflineData()
+            }
+        }
+        // Store timer to keep it alive
+        cancellables.insert(AnyCancellable { saveTimer.invalidate() })
 
         // Observe iCloud changes
         NotificationCenter.default.publisher(for: .iCloudDevicesDidChange)
@@ -53,9 +106,6 @@ class DevicesViewModel: ObservableObject {
                 self?.handleICloudSync()
             }
             .store(in: &cancellables)
-
-        // Load offline data if available
-        loadOfflineData()
     }
 
     private var cancellables = Set<AnyCancellable>()
@@ -70,6 +120,15 @@ class DevicesViewModel: ObservableObject {
         cachedDeviceTypes = nil
         cachedVendors = nil
         cacheInvalidationToken = UUID()
+    }
+
+    // MARK: - Effective Devices (handles offline mode)
+    private var effectiveDevices: [String: Device] {
+        if devices.isEmpty && !offlineDevices.isEmpty {
+            return offlineDevices
+        } else {
+            return devices
+        }
     }
 
     // Performance optimization: debounced cache invalidation
@@ -90,7 +149,7 @@ class DevicesViewModel: ObservableObject {
             return cached
         }
 
-        var result = devices
+        var result = effectiveDevices
 
         // Performance optimization: early return for empty search
         if !searchText.isEmpty {
@@ -153,7 +212,7 @@ class DevicesViewModel: ObservableObject {
             case .ipAddress:
                 let ip1 = device1.ips.sorted().first ?? ""
                 let ip2 = device2.ips.sorted().first ?? ""
-                comparison = ip1 < ip2
+                comparison = compareIPs(ip1, ip2)
             case .lastSeen:
                 // For now, use hostname as proxy for last seen
                 comparison = device1.hostname < device2.hostname
@@ -192,8 +251,8 @@ class DevicesViewModel: ObservableObject {
     var deviceCount: Int { devices.count }
     var filteredDeviceCount: Int { filteredDevices.count }
 
-    var onlineCount: Int { devices.values.filter { !$0.ips.isEmpty }.count }
-    var filteredOnlineCount: Int { filteredDevices.values.filter { !$0.ips.isEmpty }.count }
+    var onlineCount: Int { devices.values.filter { $0.isOnline }.count }
+    var filteredOnlineCount: Int { filteredDevices.values.filter { $0.isOnline }.count }
 
     var serviceCount: Int {
         devices.values.reduce(0) { partial, device in
@@ -227,20 +286,18 @@ class DevicesViewModel: ObservableObject {
 
     /// Saves current devices to offline storage (iCloud + local)
     func saveOfflineData() {
-        let devices = scanner.devices
-
-        // Save to iCloud if available
-        if iCloudAvailable {
-            iCloudStore.saveDevices(devices)
-            lastSyncDate = Date()
+        isSaving = true
+        Task {
+            defer { isSaving = false }
+            // Use the scanner's saveOfflineData method
+            scanner.saveOfflineData()
+            // Update last sync date after saving
+            lastSyncDate = iCloudStore.lastSyncDate
         }
-
-        // Always save to local storage as fallback
-        saveToLocalStorage(devices)
     }
 
-    /// Loads devices from offline storage
-    func loadOfflineData() {
+    /// Loads devices from offline storage and merges with live data
+    func loadOfflineData() async {
         var loadedDevices: [String: Device]?
 
         // Try iCloud first
@@ -253,11 +310,9 @@ class DevicesViewModel: ObservableObject {
             loadedDevices = loadFromLocalStorage()
         }
 
-        // If we have offline data and scanner has no devices, use offline data
-        if loadedDevices != nil && scanner.devices.isEmpty {
-            isOfflineMode = true
-            // Note: We don't directly set scanner.devices here as it's managed by BonjourScanner
-            // Instead, we'll use this data when needed
+        // If we have offline data, merge it with live devices
+        if let loadedDevices = loadedDevices {
+            await scanner.mergeOfflineDevices(loadedDevices)
         }
     }
 
@@ -265,22 +320,29 @@ class DevicesViewModel: ObservableObject {
     private func handleICloudSync() {
         guard iCloudAvailable else { return }
 
-        if iCloudStore.loadDevices() != nil {
-            // Merge iCloud data with current devices
-            // For now, we'll update the last sync date
-            DispatchQueue.main.async { [weak self] in
-                self?.lastSyncDate = self?.iCloudStore.lastSyncDate
+        if let loaded = iCloudStore.loadDevices() {
+            Task { [weak self] in
+                await self?.scanner.mergeOfflineDevices(loaded)
+                DispatchQueue.main.async { [weak self] in
+                    self?.lastSyncDate = self?.iCloudStore.lastSyncDate
+                }
             }
         }
     }
 
     /// Gets offline devices for display when no network devices are available
     var offlineDevices: [String: Device] {
+        var loadedDevices: [String: Device]?
+
         if iCloudAvailable {
-            return iCloudStore.loadDevices() ?? [:]
-        } else {
-            return loadFromLocalStorage() ?? [:]
+            loadedDevices = iCloudStore.loadDevices()
         }
+
+        if loadedDevices == nil {
+            loadedDevices = loadFromLocalStorage()
+        }
+
+        return loadedDevices ?? [:]
     }
 
     // MARK: - Local Storage Helpers
@@ -302,6 +364,25 @@ class DevicesViewModel: ObservableObject {
             print("Failed to load from local storage: \(error)")
             return nil
         }
+    }
+
+    private func getNetworkFromIP(_ ip: String) -> String? {
+        let components = ip.split(separator: ".")
+        if components.count >= 3 {
+            return "\(components[0]).\(components[1]).\(components[2])"
+        }
+        return nil
+    }
+
+    private func compareIPs(_ ip1: String, _ ip2: String) -> Bool {
+        let parts1 = ip1.split(separator: ".").compactMap { Int($0) }
+        let parts2 = ip2.split(separator: ".").compactMap { Int($0) }
+        for (p1, p2) in zip(parts1, parts2) {
+            if p1 != p2 {
+                return p1 < p2
+            }
+        }
+        return parts1.count < parts2.count
     }
 
     // MARK: - Actions
