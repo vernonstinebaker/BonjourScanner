@@ -7,6 +7,10 @@ import Foundation
 public class NetworkScanner {
     private let ouiLoader = OUILoader()
 
+    // Performance optimization: cache for expensive operations
+    private var localIPCache: (ip: String, timestamp: Date)?
+    private var subnetCache: [String: (ips: [String], timestamp: Date)] = [:]
+
     public init() {}
 
     // MARK: - Subnet Scanning
@@ -19,6 +23,11 @@ public class NetworkScanner {
 
     /// Gets the local IP address for the primary network interface
     public func getLocalIP() throws -> String {
+        // Performance optimization: cache local IP for 30 seconds
+        if let cached = localIPCache, Date().timeIntervalSince(cached.timestamp) < 30 {
+            return cached.ip
+        }
+
         var ifaddr: UnsafeMutablePointer<ifaddrs>? = nil
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else {
             throw BonjourScannerError.networkInterfaceNotFound
@@ -39,6 +48,7 @@ public class NetworkScanner {
 
             let name = String(cString: ifa.ifa_name)
             if name.hasPrefix("en") { // Prefer Ethernet/WiFi interfaces
+                localIPCache = (ip: ip, timestamp: Date())
                 return ip
             }
         }
@@ -47,6 +57,11 @@ public class NetworkScanner {
 
     /// Calculates all IP addresses in the same subnet as the given IP
     public func calculateSubnetIPs(from ip: String) throws -> [String] {
+        // Performance optimization: cache subnet calculations for 5 minutes
+        if let cached = subnetCache[ip], Date().timeIntervalSince(cached.timestamp) < 300 {
+            return cached.ips
+        }
+
         let components = ip.split(separator: ".")
         guard components.count == 4 else {
             throw BonjourScannerError.subnetCalculationFailed(ip: ip)
@@ -61,6 +76,9 @@ public class NetworkScanner {
                 ips.append("\(baseIP)\(i)")
             }
         }
+
+        // Cache the result
+        subnetCache[ip] = (ips: ips, timestamp: Date())
         return ips
     }
 

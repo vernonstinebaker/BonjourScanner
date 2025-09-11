@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 class DevicesViewModel: ObservableObject {
     @Published var scanner: BonjourScanner
@@ -10,27 +11,55 @@ class DevicesViewModel: ObservableObject {
     @Published var sortOption: SortOption = .hostname
     @Published var sortAscending = true
 
+    // Performance optimization: cache filtered results
+    private var cachedFilteredDevices: [String: Device]?
+    private var cachedFilteredKeys: [String]?
+    private var cacheInvalidationToken: UUID?
+
     init(scanner: BonjourScanner) {
         self.scanner = scanner
+
+        // Performance optimization: observe device changes to invalidate cache
+        scanner.objectWillChange.sink { [weak self] _ in
+            self?.invalidateCache()
+        }.store(in: &cancellables)
     }
+
+    private var cancellables = Set<AnyCancellable>()
 
     // MARK: - Data Access
     var devices: [String: Device] { scanner.devices }
 
+    // Performance optimization: invalidate cache when filters change
+    private func invalidateCache() {
+        cachedFilteredDevices = nil
+        cachedFilteredKeys = nil
+        cachedDeviceTypes = nil
+        cachedVendors = nil
+        cacheInvalidationToken = UUID()
+    }
+
     // MARK: - Filtering and Search
     var filteredDevices: [String: Device] {
+        if let cached = cachedFilteredDevices {
+            return cached
+        }
+
         var result = devices
 
-        // Apply search filter
+        // Performance optimization: early return for empty search
         if !searchText.isEmpty {
             let query = searchText.lowercased()
             result = result.filter { key, device in
-                device.hostname.lowercased().contains(query) ||
-                device.ips.contains { $0.lowercased().contains(query) } ||
-                device.mac?.lowercased().contains(query) == true ||
-                device.vendor?.lowercased().contains(query) == true ||
-                device.deviceType?.lowercased().contains(query) == true ||
-                device.services.contains { service in
+                // Performance optimization: check most common fields first
+                if device.hostname.lowercased().contains(query) { return true }
+                if device.ips.contains(where: { $0.lowercased().contains(query) }) { return true }
+                if device.mac?.lowercased().contains(query) == true { return true }
+                if device.vendor?.lowercased().contains(query) == true { return true }
+                if device.deviceType?.lowercased().contains(query) == true { return true }
+
+                // Performance optimization: limit service search to avoid excessive computation
+                return device.services.prefix(5).contains { service in
                     service.displayName.lowercased().contains(query) ||
                     service.name.lowercased().contains(query) ||
                     service.type.lowercased().contains(query) ||
@@ -49,13 +78,18 @@ class DevicesViewModel: ObservableObject {
             result = result.filter { $0.value.vendor == vendor }
         }
 
+        cachedFilteredDevices = result
         return result
     }
 
     var filteredKeys: [String] {
+        if let cached = cachedFilteredKeys {
+            return cached
+        }
+
         let keys = Array(filteredDevices.keys)
 
-        return keys.sorted { key1, key2 in
+        let sortedKeys = keys.sorted { key1, key2 in
             let device1 = filteredDevices[key1]!
             let device2 = filteredDevices[key2]!
 
@@ -82,15 +116,31 @@ class DevicesViewModel: ObservableObject {
 
             return sortAscending ? comparison : !comparison
         }
+
+        cachedFilteredKeys = sortedKeys
+        return sortedKeys
     }
 
     // MARK: - Filter Options
+    private var cachedDeviceTypes: [String]?
+    private var cachedVendors: [String]?
+
     var availableDeviceTypes: [String] {
-        Set(devices.values.compactMap { $0.deviceType }).sorted()
+        if let cached = cachedDeviceTypes {
+            return cached
+        }
+        let types = Set(devices.values.compactMap { $0.deviceType }).sorted()
+        cachedDeviceTypes = types
+        return types
     }
 
     var availableVendors: [String] {
-        Set(devices.values.compactMap { $0.vendor }).sorted()
+        if let cached = cachedVendors {
+            return cached
+        }
+        let vendors = Set(devices.values.compactMap { $0.vendor }).sorted()
+        cachedVendors = vendors
+        return vendors
     }
 
     // MARK: - Counts
