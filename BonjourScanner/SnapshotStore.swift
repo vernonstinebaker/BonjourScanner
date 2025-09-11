@@ -8,7 +8,7 @@ struct SnapshotStore {
             self.fileURL = fileURL
         }
 
-        func save(devices: [String: BonjourScanner.Device], metadata: [String: String] = [:]) throws {
+        func save(devices: [String: Device], metadata: [String: String] = [:]) throws {
             let snapshot = SnapshotData(
                 devices: devices.mapValues { device in
                     DeviceData(
@@ -34,13 +34,13 @@ struct SnapshotStore {
             try data.write(to: fileURL)
         }
 
-        func load() throws -> [String: BonjourScanner.Device]? {
+        func load() throws -> [String: Device]? {
             let data = try Data(contentsOf: fileURL)
             let decoder = JSONDecoder()
             let snapshot = try decoder.decode(SnapshotData.self, from: data)
 
             return snapshot.devices.mapValues { deviceData in
-                BonjourScanner.Device(
+                Device(
                     hostname: deviceData.hostname,
                     ips: Set(deviceData.ips),
                     services: Set(deviceData.services.map { serviceData in
@@ -50,7 +50,7 @@ struct SnapshotStore {
                     vendor: deviceData.vendor,
                     deviceType: deviceData.deviceType,
                     modelHint: deviceData.modelHint,
-                    deviceTypeConfidence: BonjourScanner.DeviceTypeConfidence(rawValue: deviceData.deviceTypeConfidence) ?? .unknown,
+                    deviceTypeConfidence: DeviceTypeConfidence(rawValue: deviceData.deviceTypeConfidence) ?? .unknown,
                     classificationReason: deviceData.classificationReason
                 )
             }

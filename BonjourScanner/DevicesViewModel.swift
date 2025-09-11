@@ -15,10 +15,10 @@ class DevicesViewModel: ObservableObject {
     }
 
     // MARK: - Data Access
-    var devices: [String: BonjourScanner.Device] { scanner.devices }
+    var devices: [String: Device] { scanner.devices }
 
     // MARK: - Filtering and Search
-    var filteredDevices: [String: BonjourScanner.Device] {
+    var filteredDevices: [String: Device] {
         var result = devices
 
         // Apply search filter

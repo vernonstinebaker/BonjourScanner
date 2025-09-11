@@ -239,12 +239,12 @@ struct ContentView: View {
 // MARK: - Device Card
 fileprivate struct DeviceCardView: View {
     let scanner: BonjourScanner
-    let device: BonjourScanner.Device
+    let device: Device
     let accentGreen: Color
     let cardBackground: Color
     @StateObject private var viewModel: DeviceDetailViewModel
 
-    init(scanner: BonjourScanner, device: BonjourScanner.Device, accentGreen: Color, cardBackground: Color) {
+    init(scanner: BonjourScanner, device: Device, accentGreen: Color, cardBackground: Color) {
         self.scanner = scanner
         self.device = device
         self.accentGreen = accentGreen
@@ -350,11 +350,11 @@ fileprivate struct DeviceCardView: View {
 fileprivate struct DeviceDetailView: View {
     let scanner: BonjourScanner
     let deviceKey: String
-    let device: BonjourScanner.Device
+    let device: Device
     let dismissAction: () -> Void
     @StateObject private var viewModel: DeviceDetailViewModel
 
-    init(scanner: BonjourScanner, deviceKey: String, device: BonjourScanner.Device, dismissAction: @escaping () -> Void) {
+    init(scanner: BonjourScanner, deviceKey: String, device: Device, dismissAction: @escaping () -> Void) {
         self.scanner = scanner
         self.deviceKey = deviceKey
         self.device = device

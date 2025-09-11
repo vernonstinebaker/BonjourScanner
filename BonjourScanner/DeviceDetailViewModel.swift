@@ -1,9 +1,9 @@
 import Foundation
 
 class DeviceDetailViewModel: ObservableObject {
-    let device: BonjourScanner.Device
+    let device: Device
 
-    init(device: BonjourScanner.Device) {
+    init(device: Device) {
         self.device = device
     }
 
@@ -154,7 +154,7 @@ struct ServiceStats {
 
 struct ClassificationInfo {
     let deviceType: String?
-    let confidence: BonjourScanner.DeviceTypeConfidence
+    let confidence: DeviceTypeConfidence
     let reasoning: String?
 }
 

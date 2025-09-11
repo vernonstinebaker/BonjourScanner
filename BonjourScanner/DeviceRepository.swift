@@ -2,13 +2,13 @@ import Foundation
 
 struct DeviceRepository {
     actor Repository {
-        private var devices: [String: BonjourScanner.Device] = [:]
+        private var devices: [String: Device] = [:]
 
-        func getDevices() -> [String: BonjourScanner.Device] {
+        func getDevices() -> [String: Device] {
             devices
         }
 
-        func updateDevice(key: String, device: BonjourScanner.Device) {
+        func updateDevice(key: String, device: Device) {
             devices[key] = device
         }
 
@@ -24,11 +24,11 @@ struct DeviceRepository {
             devices[key] != nil
         }
 
-        func getDevice(key: String) -> BonjourScanner.Device? {
+        func getDevice(key: String) -> Device? {
             devices[key]
         }
 
-        func findDeviceByIP(_ ip: String) -> (key: String, device: BonjourScanner.Device)? {
+        func findDeviceByIP(_ ip: String) -> (key: String, device: Device)? {
             for (key, device) in devices {
                 if device.ips.contains(ip) {
                     return (key, device)

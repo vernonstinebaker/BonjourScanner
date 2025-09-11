@@ -1,5 +1,5 @@
 # BonjourScanner ROADMAP
-_Last Updated: 2025-09-10_
+_Last Updated: 2025-09-11_
 
 ## 0. Purpose
 Self-contained execution plan. After each discrete step: implement → build (no warnings) → update this file → commit. Enables continuity even if session context is lost.
@@ -19,6 +19,7 @@ Self-contained execution plan. After each discrete step: implement → build (no
 | Step 1 | 2025-09-10 | Added NetworkInfoService; interface priority (Wi‑Fi en0 > other en* > eth* > others); removed stale nested ServiceInfo references; build cleaned. |
 | Step 2 | 2025-09-10 | Added Pause / Resume / Refresh UI controls (ContentView) wired to scanner; decoupled from lifecycle; build verified. |
 | Step 3 | 2025-09-11 | Removed multicast entitlement to fix build issues; cleaned up SSID debugging from UI; fixed button colors; deleted unnecessary files. |
+| Step 4 | 2025-09-11 | **Device Model Extraction**: Extracted Device, DeviceTypeConfidence, Classification to dedicated Device.swift file; fixed all references across codebase; build verified successful. |
 
 ## 3. Current Sprint (Steps 1–4)
 | Step | Goal | Status | Acceptance Criteria |
@@ -41,7 +42,7 @@ Self-contained execution plan. After each discrete step: implement → build (no
 **Goal:** Fix Single Responsibility Principle violations in BonjourScanner.swift
 
 **Tasks:**
-1. **Extract Device Models** - Move Device, DeviceTypeConfidence, Classification to `Device.swift`
+1. ✅ **Extract Device Models** - Move Device, DeviceTypeConfidence, Classification to `Device.swift` **[COMPLETED]**
 2. **Create NetworkScanner** - Extract ARP scanning, MAC lookup, subnet operations
 3. **Simplify BonjourScanner** - Focus only on discovery orchestration
 4. **Update Dependencies** - Ensure clean separation between components
@@ -192,7 +193,8 @@ Continuous | Fast subset (future CI) | Every commit
 ## 11. File Ownership (Current)
 File | Role | SRP Status
 -----|-----|-----------
-BonjourScanner.swift | Discovery orchestration + aggregation | ⚠️ **VIOLATION** - 9+ responsibilities
+BonjourScanner.swift | Discovery orchestration + aggregation | ⚠️ **VIOLATION** - 8 responsibilities (Device models extracted)
+Device.swift | Device models and types | ✅ **NEW** - Clean separation achieved
 ServiceInfo.swift | Immutable service model | ✅ Good
 ServiceNameFormatter.swift | Pure naming logic | ✅ Good
 DeviceClassifier.swift | Classification heuristics | ✅ Good
@@ -203,7 +205,7 @@ AGENTS.md | Build/test commands + code style guidelines | ✅ Good
 
 ### BonjourScanner.swift SRP Analysis
 **Current Responsibilities (VIOLATION):**
-1. **Device Model Definition** - Device struct, DeviceTypeConfidence enum, Classification struct
+1. ✅ **Device Model Definition** - Device struct, DeviceTypeConfidence enum, Classification struct **[MOVED TO Device.swift]**
 2. **Bonjour Service Discovery** - Managing NetServiceBrowser instances, service resolution
 3. **Device Management** - CRUD operations for devices via repository
 4. **Network Operations** - ARP scanning, subnet scanning, IP address detection
@@ -214,7 +216,7 @@ AGENTS.md | Build/test commands + code style guidelines | ✅ Good
 9. **Service Display** - Getting display names for services
 
 **Recommended Refactoring:**
-- Move Device models to `Device.swift`
+- ✅ Move Device models to `Device.swift` **[COMPLETED]**
 - Extract ARP/MAC operations to `NetworkScanner.swift`
 - Move classification logic to use DeviceClassifier more directly
 - Simplify BonjourScanner to focus only on discovery orchestration
@@ -249,7 +251,7 @@ P0 | Merge ROADMAP2.md into ROADMAP.md and remove backup | ✅ Done
 P1 | Step 3: Centralize classifier (remove legacy) | ✅ Done
 P1 | Step 3: Add baseline tests (formatter + classifier) | ✅ Done
 P1 | Step 3: Enforce ServiceNameFormatter usage | ✅ Done
-P1 | **BonjourScanner.swift SRP Refactoring** | 🔄 **HIGH PRIORITY**
+P1 | **BonjourScanner.swift SRP Refactoring** | 🔄 **HIGH PRIORITY** (Device models extracted)
 P2 | Remove dead classifyDevice branches | ✅ Done
 P2 | Draft DeviceRepository design (actor vs queue) | ✅ Done
 P3 | SnapshotStore schema sketch | ✅ Done
@@ -283,6 +285,7 @@ Added network metadata display, manual scan controls (pause/resume/refresh), str
 - Phase B: Completed - View Models with enhanced DevicesViewModel (search/filter/sort), DeviceDetailViewModel (service grouping, icon logic), and full UI integration
 - **Architecture Analysis**: Identified Single Responsibility Principle violations in BonjourScanner.swift (9+ responsibilities)
 - **Deferred Issues**: Documented multicast entitlement and SSID retrieval issues for future resolution
+- **Device Model Extraction**: Successfully extracted Device, DeviceTypeConfidence, and Classification structs to dedicated Device.swift file; updated all references across codebase; build verified successful
 
 ---
 Append future milestone notes below with date + summary.
