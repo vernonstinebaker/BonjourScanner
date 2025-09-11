@@ -43,7 +43,7 @@ Self-contained execution plan. After each discrete step: implement → build (no
 
 **Tasks:**
 1. ✅ **Extract Device Models** - Move Device, DeviceTypeConfidence, Classification to `Device.swift` **[COMPLETED]**
-2. **Create NetworkScanner** - Extract ARP scanning, MAC lookup, subnet operations
+2. ✅ **Create NetworkScanner** - Extract ARP scanning, MAC lookup, subnet operations **[COMPLETED]**
 3. **Simplify BonjourScanner** - Focus only on discovery orchestration
 4. **Update Dependencies** - Ensure clean separation between components
 
@@ -193,8 +193,9 @@ Continuous | Fast subset (future CI) | Every commit
 ## 11. File Ownership (Current)
 File | Role | SRP Status
 -----|-----|-----------
-BonjourScanner.swift | Discovery orchestration + aggregation | ⚠️ **VIOLATION** - 8 responsibilities (Device models extracted)
+BonjourScanner.swift | Discovery orchestration + aggregation | ⚠️ **VIOLATION** - 7 responsibilities (Network operations extracted)
 Device.swift | Device models and types | ✅ **NEW** - Clean separation achieved
+NetworkScanner.swift | ARP scanning, MAC lookup, subnet operations | ✅ **NEW** - Clean separation achieved
 ServiceInfo.swift | Immutable service model | ✅ Good
 ServiceNameFormatter.swift | Pure naming logic | ✅ Good
 DeviceClassifier.swift | Classification heuristics | ✅ Good
@@ -208,8 +209,8 @@ AGENTS.md | Build/test commands + code style guidelines | ✅ Good
 1. ✅ **Device Model Definition** - Device struct, DeviceTypeConfidence enum, Classification struct **[MOVED TO Device.swift]**
 2. **Bonjour Service Discovery** - Managing NetServiceBrowser instances, service resolution
 3. **Device Management** - CRUD operations for devices via repository
-4. **Network Operations** - ARP scanning, subnet scanning, IP address detection
-5. **MAC/Vendor Lookup** - Getting MAC addresses from ARP, vendor lookup from OUI
+4. ✅ **Network Operations** - ARP scanning, subnet scanning, IP address detection **[MOVED TO NetworkScanner.swift]**
+5. ✅ **MAC/Vendor Lookup** - Getting MAC addresses from ARP, vendor lookup from OUI **[MOVED TO NetworkScanner.swift]**
 6. **Device Classification** - Classification logic and confidence mapping
 7. **Persistence** - Snapshot save/load operations
 8. **Logging** - Internal logging functionality
@@ -217,7 +218,7 @@ AGENTS.md | Build/test commands + code style guidelines | ✅ Good
 
 **Recommended Refactoring:**
 - ✅ Move Device models to `Device.swift` **[COMPLETED]**
-- Extract ARP/MAC operations to `NetworkScanner.swift`
+- ✅ Extract ARP/MAC operations to `NetworkScanner.swift` **[COMPLETED]**
 - Move classification logic to use DeviceClassifier more directly
 - Simplify BonjourScanner to focus only on discovery orchestration
 
@@ -286,6 +287,7 @@ Added network metadata display, manual scan controls (pause/resume/refresh), str
 - **Architecture Analysis**: Identified Single Responsibility Principle violations in BonjourScanner.swift (9+ responsibilities)
 - **Deferred Issues**: Documented multicast entitlement and SSID retrieval issues for future resolution
 - **Device Model Extraction**: Successfully extracted Device, DeviceTypeConfidence, and Classification structs to dedicated Device.swift file; updated all references across codebase; build verified successful
+- **NetworkScanner Extraction**: Successfully extracted ARP scanning, MAC lookup, subnet operations, and vendor lookup to dedicated NetworkScanner.swift file; updated BonjourScanner to use NetworkScanner; build verified successful
 
 ---
 Append future milestone notes below with date + summary.

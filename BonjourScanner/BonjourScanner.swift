@@ -4,7 +4,7 @@ import Combine
 class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, ObservableObject {
     private let repository = DeviceRepository.Repository()
     private let logger = LoggingService.Logger(maxSize: 400)
-    private let ouiLoader = OUILoader()
+    private let networkScanner = NetworkScanner()
     private let snapshotStore = SnapshotStore.Store(fileURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("devices_snapshot.json"))
     private let networkInfo = NetworkInfoService()
     private let wildcardBrowser = NetServiceBrowser()
@@ -282,12 +282,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
     // MARK: - ARP Subnet Scanning
     private func scanLocalSubnet() {
-        guard let localIP = getLocalIP() else {
-            log("Cannot determine local IP for subnet scanning")
-            return
-        }
-
-        let subnetIPs = calculateSubnetIPs(from: localIP)
+        let subnetIPs = networkScanner.scanLocalSubnet()
         log("Scanning subnet with \(subnetIPs.count) IPs")
 
         for ip in subnetIPs {
@@ -297,120 +292,65 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         }
     }
 
-    private func getLocalIP() -> String? {
-        var ifaddr: UnsafeMutablePointer<ifaddrs>? = nil
-        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
-        defer { freeifaddrs(ifaddr) }
 
-        for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
-            let ifa = ptr.pointee
-            let flags = Int32(ifa.ifa_flags)
-            guard (flags & IFF_UP) == IFF_UP else { continue }
-            guard (flags & IFF_LOOPBACK) != IFF_LOOPBACK else { continue }
-            guard ifa.ifa_addr.pointee.sa_family == sa_family_t(AF_INET) else { continue }
 
-            var addr = ifa.ifa_addr.pointee
-            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            let r = getnameinfo(&addr, socklen_t(addr.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
-            guard r == 0, let ip = String(validatingUTF8: host) else { continue }
 
-            let name = String(cString: ifa.ifa_name)
-            if name.hasPrefix("en") { // Prefer Ethernet/WiFi interfaces
-                return ip
-            }
-        }
-        return nil
-    }
-
-    private func calculateSubnetIPs(from ip: String) -> [String] {
-        let components = ip.split(separator: ".")
-        guard components.count == 4 else { return [] }
-
-        let baseIP = "\(components[0]).\(components[1]).\(components[2])."
-        var ips: [String] = []
-
-        // Scan .1 to .254 (excluding .0 and .255 which are network/broadcast)
-        for i in 1...254 {
-            if i != Int(components[3]) ?? 0 { // Exclude our own IP
-                ips.append("\(baseIP)\(i)")
-            }
-        }
-        return ips
-    }
 
     private func pingAndDiscoverDevice(at ip: String) {
-        // Simple ping to populate ARP table
-        #if os(macOS)
-        triggerARPResolution(ip: ip)
-        #endif
-
-        // Wait a moment for ARP resolution
-        Thread.sleep(forTimeInterval: 0.1)
-
-        // Try to get MAC address
-        if let mac = getMACFromARP(for: ip) {
-            let hostname = "Unknown-\(ip)"
-            Task { [weak self] in
-                guard let self else { return }
-
-                // Check if we already have this device
-                if let existingDevice = await self.repository.findDeviceByIP(ip) {
-                    // Update existing device with MAC if not present
-                    if existingDevice.device.mac == nil {
-                        var updatedDevice = existingDevice.device
-                        updatedDevice.mac = mac
-                        updatedDevice.vendor = self.getVendor(from: mac)
-                        await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
-                        await self.updatePublishedDevices()
-                        await self.applyClassification(for: existingDevice.key)
-                    }
-                } else {
-                    // Create new device
-                    let device = Device(hostname: hostname, ips: [ip], services: [], mac: mac, vendor: self.getVendor(from: mac))
-                    await self.repository.updateDevice(key: hostname, device: device)
-                    await self.updatePublishedDevices()
-                    await self.applyClassification(for: hostname)
-                }
-            }
-            log("Discovered device via ARP: \(ip) -> \(mac)")
+        // Try to discover device via network scanner
+        guard let discovery = networkScanner.discoverDevice(at: ip) else {
+            return
         }
+
+        let hostname = "Unknown-\(ip)"
+        Task { [weak self] in
+            guard let self else { return }
+
+            // Check if we already have this device
+            if let existingDevice = await self.repository.findDeviceByIP(ip) {
+                // Update existing device with MAC if not present
+                if existingDevice.device.mac == nil {
+                    var updatedDevice = existingDevice.device
+                    updatedDevice.mac = discovery.mac
+                    updatedDevice.vendor = discovery.vendor
+                    await self.repository.updateDevice(key: existingDevice.key, device: updatedDevice)
+                    await self.updatePublishedDevices()
+                    await self.applyClassification(for: existingDevice.key)
+                }
+            } else {
+                // Create new device
+                let device = Device(hostname: hostname, ips: [ip], services: [], mac: discovery.mac, vendor: discovery.vendor)
+                await self.repository.updateDevice(key: hostname, device: device)
+                await self.updatePublishedDevices()
+                await self.applyClassification(for: hostname)
+            }
+        }
+        log("Discovered device via ARP: \(ip) -> \(discovery.mac ?? "unknown")")
     }
 
     // MARK: - MAC/Vendor
     private func pingAndGetMAC(for ip: String, hostname: String) {
         guard !ip.contains(":") else { return }
-        if let mac = getMACFromARP(for: ip) {
+
+        // Try to get MAC address using network scanner
+        if let mac = networkScanner.getMAC(for: ip) {
             Task { [weak self] in
                 guard let self else { return }
-            guard var device = await self.repository.getDevice(key: hostname) else { return }
+                guard var device = await self.repository.getDevice(key: hostname) else { return }
                 device.mac = mac
-                device.vendor = self.getVendor(from: mac)
+                device.vendor = networkScanner.getVendor(from: mac)
                 await self.repository.updateDevice(key: hostname, device: device)
                 await self.updatePublishedDevices()
                 await self.applyClassification(for: hostname)
             }
             return
         }
-        #if os(macOS)
-        triggerARPResolution(ip: ip)
-        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [weak self] in
-            guard let self else { return }
-            if let mac = self.getMACFromARP(for: ip) {
-                Task { [weak self] in
-                    guard let self else { return }
-                guard var device = await self.repository.getDevice(key: hostname) else { return }
-                    device.mac = mac
-                    device.vendor = await MainActor.run { self.getVendor(from: mac) }
-                    await self.repository.updateDevice(key: hostname, device: device)
-                    await self.updatePublishedDevices()
-                    await self.applyClassification(for: hostname)
-                }
-            }
-        }
-        #else
+
+        // If we couldn't get MAC on macOS, try iOS fallback
+        #if !os(macOS)
         Task { [weak self] in
             guard let self else { return }
-                guard var device = await self.repository.getDevice(key: hostname) else { return }
+            guard var device = await self.repository.getDevice(key: hostname) else { return }
             device.mac = "Not available on iOS"
             await self.repository.updateDevice(key: hostname, device: device)
             await self.updatePublishedDevices()
@@ -418,55 +358,12 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         }
         #endif
     }
-#if os(macOS)
-    private func triggerARPResolution(ip: String) {
-        ip.withCString { cStr in
-            var addr = sockaddr_in()
-            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-            addr.sin_family = sa_family_t(AF_INET)
-            addr.sin_port = in_port_t(9).bigEndian
-            inet_aton(cStr, &addr.sin_addr)
-            let sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
-            if sock >= 0 {
-                var one: UInt8 = 0
-                withUnsafePointer(to: &addr) { ptr in
-                    ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                        _ = withUnsafePointer(to: &one) { b in
-                            sendto(sock, b, 1, 0, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
-                        }
-                    }
-                }
-                close(sock)
-            }
-        }
-    }
-#endif
-    private func getMACFromARP(for ip: String) -> String? {
-        #if os(macOS)
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/usr/sbin/arp")
-        proc.arguments = ["-n", ip]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        try? proc.run()
-        proc.waitUntilExit()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        guard let out = String(data: data, encoding: .utf8) else { return nil }
-        return parseMAC(from: out)
-        #else
-        return nil
-        #endif
-    }
 
-    private func parseMAC(from output: String) -> String? {
-        guard !output.contains("incomplete") else { return nil }
-        guard let r = output.range(of: "at [0-9a-f:]{17}", options: .regularExpression) else { return nil }
-        return String(output[r]).replacingOccurrences(of: "at ", with: "")
-    }
 
-    private func getVendor(from mac: String) -> String? {
-        ouiLoader.getVendor(for: mac)
-    }
+
+
+
+
 
     // MARK: - Classification (delegated)
     func classifyDevice(hostname: String, services: Set<ServiceInfo>) async -> Classification {
