@@ -22,17 +22,24 @@ final class OUILoader {
             var tempDict: [String: String] = [:]
 
             for line in content.split(separator: "\n", omittingEmptySubsequences: true) {
-                let parts = line.split(separator: ",", maxSplits: 1, omittingEmptySubsequences: true)
-                guard parts.count == 2 else { continue }
+                // Skip header line
+                if line.contains("Registry,Assignment,Organization Name") { continue }
 
-                let oui = parts[0].replacingOccurrences(of: "-", with: "").lowercased()
-                let vendor = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
+                let parts = line.split(separator: ",", maxSplits: 3, omittingEmptySubsequences: true)
+                guard parts.count >= 3 else { continue }
+
+                // parts[0] = Registry (e.g., "MA-L")
+                // parts[1] = Assignment (e.g., "286FB9") - this is the OUI we want
+                // parts[2] = Organization Name
+                let oui = parts[1].replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let vendor = parts[2].replacingOccurrences(of: "\"", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
                 tempDict[oui] = vendor
             }
 
             // Atomic update of the dictionary
             queue.async(flags: .barrier) {
                 self.ouiDict = tempDict
+                print("DEBUG: Loaded \(tempDict.count) OUI entries from database")
             }
         } catch {
             print("Failed to load OUI database: \(error)")
@@ -44,9 +51,11 @@ final class OUILoader {
     /// - Returns: Vendor name if found, nil otherwise
     func getVendor(for mac: String) -> String? {
         let oui = mac.prefix(8).replacingOccurrences(of: ":", with: "").lowercased()
-        return queue.sync {
+        let vendor = queue.sync {
             ouiDict[oui]
         }
+        print("DEBUG: OUI lookup for MAC '\(mac)' -> OUI '\(oui)' -> Vendor: '\(vendor ?? "NOT FOUND")'")
+        return vendor
     }
 
     /// Check if the OUI database has been loaded
