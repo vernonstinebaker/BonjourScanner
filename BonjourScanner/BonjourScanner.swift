@@ -6,7 +6,7 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private let logger = LoggingService.Logger(maxSize: 400)
     private let networkScanner = NetworkScanner()
     private var classificationService: DeviceClassificationService
-    private let snapshotStore = SnapshotStore.Store(fileURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("devices_snapshot.json"))
+    private let persistenceService: PersistenceService
     private let networkInfo = NetworkInfoService()
     private let wildcardBrowser = NetServiceBrowser()
     private var serviceBrowsers: [String: NetServiceBrowser] = [:]
@@ -22,7 +22,9 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
 
     override init() {
+        let snapshotStore = SnapshotStore.Store(fileURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("devices_snapshot.json"))
         self.classificationService = DeviceClassificationService(repository: repository)
+        self.persistenceService = PersistenceService(snapshotStore: snapshotStore, repository: repository)
         super.init()
         wildcardBrowser.delegate = self
     }
@@ -112,23 +114,16 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
     // MARK: - Persistence
     func saveSnapshot(metadata: [String: String] = [:]) async throws {
-        let currentDevices = await repository.getDevices()
-        try snapshotStore.save(devices: currentDevices, metadata: metadata)
-        log("Snapshot saved with \(currentDevices.count) devices")
+        try await persistenceService.saveSnapshot(metadata: metadata)
+        let deviceCount = await persistenceService.getSnapshotDeviceCount()
+        log("Snapshot saved with \(deviceCount) devices")
     }
 
     func loadSnapshot() async throws {
-        guard let loadedDevices = try snapshotStore.load() else {
-            log("No snapshot found to load")
-            return
-        }
-        // Clear current devices and load from snapshot
-        await repository.clear()
-        for (key, device) in loadedDevices {
-            await repository.updateDevice(key: key, device: device)
-        }
+        try await persistenceService.loadSnapshot()
         await updatePublishedDevices()
-        log("Snapshot loaded with \(loadedDevices.count) devices")
+        let deviceCount = await persistenceService.getSnapshotDeviceCount()
+        log("Snapshot loaded with \(deviceCount) devices")
     }
 
     // MARK: - OUI
