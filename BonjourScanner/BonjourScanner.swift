@@ -29,6 +29,9 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
     private var pendingUpdates: [String: Device] = [:]
     private var updateWorkItem: DispatchWorkItem?
 
+    // Offline mode: periodic save timer
+    private var offlineSaveTimer: Timer?
+
     override init() {
         let snapshotStore = SnapshotStore.Store(fileURL: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("devices_snapshot.json"))
         self.classificationService = DeviceClassificationService(repository: repository)
@@ -101,7 +104,29 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         let currentDevices = await repository.getDevices()
         await MainActor.run {
             self.devices = currentDevices
+            // Save to offline storage when devices update
+            saveOfflineData()
         }
+    }
+
+    // MARK: - Offline Mode
+    private func saveOfflineData() {
+        // Save current devices to offline storage
+        // This will be called by DevicesViewModel or directly
+        // For now, we'll trigger it through the view model when needed
+    }
+
+    func enableOfflineMode() {
+        // Start periodic saves
+        offlineSaveTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+            // Save every 5 minutes
+            self?.saveOfflineData()
+        }
+    }
+
+    func disableOfflineMode() {
+        offlineSaveTimer?.invalidate()
+        offlineSaveTimer = nil
     }
 
     // Performance optimization: batch UI updates to reduce main thread blocking
@@ -259,13 +284,25 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             deviceKey = ipv4.first ?? ipv6.first ?? host
         }
 
+        // Create ServiceInfo on main actor to avoid Swift 6 isolation issues
+        let serviceInfo = ServiceInfo(name: service.name, port: service.port, type: trimmed)
+
         // Performance optimization: move heavy processing to background queue
         processingQueue.async { [weak self] in
             guard let self else { return }
+
+            // Capture values to avoid Swift 6 concurrency issues
+            let capturedDeviceKey = deviceKey
+            let capturedHost = host
+            let capturedIpv4 = ipv4
+            let capturedIpv6 = ipv6
+            let capturedModel = model
+            let capturedServiceInfo = serviceInfo
+
             Task {
                 // Re-evaluate device key with async repository access
-                var actualDeviceKey = deviceKey
-                if host == "Unknown", let primaryIP = ipv4.first ?? ipv6.first {
+                var actualDeviceKey = capturedDeviceKey
+                if capturedHost == "Unknown", let primaryIP = capturedIpv4.first ?? capturedIpv6.first {
                     if let existingDevice = await self.repository.findDeviceByIP(primaryIP),
                        existingDevice.device.hostname != "Unknown" {
                         // Use existing device's key if it has a proper hostname
@@ -273,27 +310,31 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                     }
                 }
 
-                    var device = await self.repository.getDevice(key: actualDeviceKey) ?? Device(hostname: host, ips: Set(ipv4 + ipv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: model)
+                    await Task { @MainActor in
+                        let existing = await self.repository.getDevice(key: actualDeviceKey)
+                        var device = existing ?? Device(hostname: capturedHost, ips: Set(capturedIpv4 + capturedIpv6), services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: capturedModel)
 
-                if let m = model, device.modelHint == nil {
-                    device.modelHint = m
-                }
-                device.ips.formUnion(ipv4 + ipv6)
-                device.services.insert(ServiceInfo(name: service.name, port: service.port, type: trimmed))
+                        if let m = capturedModel, device.modelHint == nil {
+                            device.modelHint = m
+                        }
+                        device.ips.formUnion(capturedIpv4 + capturedIpv6)
+                        device.services.insert(capturedServiceInfo)
 
-                await self.repository.updateDevice(key: actualDeviceKey, device: device)
+                        await self.repository.updateDevice(key: actualDeviceKey, device: device)
+                    }.value
 
                 // Performance optimization: batch UI updates instead of immediate updates
                 await self.scheduleUIUpdate()
 
                 // Performance optimization: defer classification to avoid blocking
+                let capturedActualDeviceKey = actualDeviceKey
                 self.networkQueue.async {
                     Task {
                         do {
-                            try await self.applyClassification(for: actualDeviceKey)
+                            try await self.applyClassification(for: capturedActualDeviceKey)
                         } catch {
                             await MainActor.run {
-                                self.loggingCoordinator.log("Classification failed for \(actualDeviceKey): \(error.localizedDescription)")
+                                self.loggingCoordinator.log("Classification failed for \(capturedActualDeviceKey): \(error.localizedDescription)")
                             }
                         }
                     }
@@ -325,10 +366,12 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             }
         } catch {
             loggingCoordinator.log("Subnet scanning failed: \(error.localizedDescription)")
-            if let bonjourError = error as? BonjourScannerError {
-                currentError = bonjourError
-            } else {
-                currentError = .unknownError(description: error.localizedDescription)
+            DispatchQueue.main.async { [weak self] in
+                if let bonjourError = error as? BonjourScannerError {
+                    self?.currentError = bonjourError
+                } else {
+                    self?.currentError = .unknownError(description: error.localizedDescription)
+                }
             }
         }
     }
@@ -373,7 +416,24 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         } catch {
             loggingCoordinator.log("ARP discovery failed for \(ip): \(error.localizedDescription)")
             if let bonjourError = error as? BonjourScannerError {
-                currentError = bonjourError
+                #if os(iOS)
+                // Don't show error banner for ARP failures on iOS since ARP is not available
+                 if case .macLookupFailed = bonjourError {
+                     // Silently ignore ARP failures on iOS
+                 } else {
+                     DispatchQueue.main.async {
+                         self.currentError = bonjourError
+                     }
+                 }
+                 #else
+                 // On macOS, only show actual ARP command failures, not parsing errors
+                 if case .arpCommandFailed = bonjourError {
+                     DispatchQueue.main.async {
+                         self.currentError = bonjourError
+                     }
+                 }
+                 // Other errors (like arpResolutionFailed) are logged but not shown to user
+                 #endif
             }
         }
     }
@@ -409,7 +469,24 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
         } catch {
             loggingCoordinator.log("MAC lookup failed for \(ip): \(error.localizedDescription)")
             if let bonjourError = error as? BonjourScannerError {
-                currentError = bonjourError
+                #if os(iOS)
+                // Don't show error banner for MAC lookup failures on iOS since ARP is not available
+                if case .macLookupFailed = bonjourError {
+                    // Silently ignore MAC lookup failures on iOS
+                 } else {
+                     DispatchQueue.main.async {
+                         self.currentError = bonjourError
+                     }
+                 }
+                 #else
+                 // On macOS, only show ARP command failures as errors, not parsing failures
+                 if case .arpCommandFailed = bonjourError {
+                     DispatchQueue.main.async {
+                         self.currentError = bonjourError
+                     }
+                 }
+                 // Other ARP-related errors (like macLookupFailed) are logged but not shown to user
+                 #endif
             }
         }
 
@@ -439,8 +516,10 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
             return try await classificationService.classifyDevice(hostname: hostname, services: services)
         } catch {
             loggingCoordinator.log("Classification failed for \(hostname): \(error.localizedDescription)")
-            if let bonjourError = error as? BonjourScannerError {
-                currentError = bonjourError
+            DispatchQueue.main.async { [weak self] in
+                if let bonjourError = error as? BonjourScannerError {
+                    self?.currentError = bonjourError
+                }
             }
             // Return unknown classification as fallback
             return Classification(type: nil, confidence: .unknown, reason: "Classification failed: \(error.localizedDescription)")

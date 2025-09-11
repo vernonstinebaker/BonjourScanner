@@ -19,6 +19,7 @@ struct ContentView: View {
         let scanner = BonjourScanner()
         self._scanner = StateObject(wrappedValue: scanner)
         self._devicesViewModel = StateObject(wrappedValue: DevicesViewModel(scanner: scanner))
+        scanner.enableOfflineMode()
     }
 
     var body: some View {
@@ -31,13 +32,22 @@ struct ContentView: View {
                 header
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                        if devicesViewModel.devices.isEmpty {
-                            Text("No devices discovered yet. (Give it a few seconds)")
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 40)
+                        let displayDevices = devicesViewModel.devices.isEmpty && devicesViewModel.isOfflineMode ?
+                            devicesViewModel.offlineDevices : devicesViewModel.devices
+
+                        if displayDevices.isEmpty {
+                            if devicesViewModel.isOfflineMode {
+                                Text("No offline devices available")
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, 40)
+                            } else {
+                                Text("No devices discovered yet. (Give it a few seconds)")
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, 40)
+                            }
                         }
-                        ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
-                            if let device = devicesViewModel.devices[key] {
+                        ForEach(displayDevices.keys.sorted(), id: \.self) { key in
+                            if let device = displayDevices[key] {
                                 DeviceCardView(scanner: scanner, device: device, accentGreen: accentGreen, cardBackground: cardBackground)
                                     .padding(.horizontal)
                                     .onTapGesture { selectedDeviceKey = key }
@@ -129,15 +139,37 @@ struct ContentView: View {
                 Text("Network Scanner")
                     .font(.system(size: 44, weight: .bold))
                     .foregroundColor(.white)
-                  HStack(spacing: 18) {
-                      HStack(spacing: 10) {
-                          Image(systemName: "waveform.path.ecg").foregroundColor(accentGreen)
-                          Text(networkInfo.primaryIPAddress)
-                              .foregroundColor(.gray)
-                              .font(.subheadline)
-                              .monospacedDigit()
-                      }
-                  }
+                   HStack(spacing: 18) {
+                       HStack(spacing: 10) {
+                           Image(systemName: "waveform.path.ecg").foregroundColor(accentGreen)
+                           Text(networkInfo.primaryIPAddress)
+                               .foregroundColor(.gray)
+                               .font(.subheadline)
+                               .monospacedDigit()
+                       }
+                       // Offline mode indicator
+                       if devicesViewModel.isOfflineMode {
+                           HStack(spacing: 6) {
+                               Image(systemName: "icloud.and.arrow.down")
+                                   .foregroundColor(.orange)
+                               Text("Offline")
+                                   .foregroundColor(.orange)
+                                   .font(.caption)
+                           }
+                       }
+                       // iCloud sync status
+                       if devicesViewModel.iCloudAvailable {
+                           HStack(spacing: 6) {
+                               Image(systemName: "icloud")
+                                   .foregroundColor(accentGreen)
+                               if let lastSync = devicesViewModel.lastSyncDate {
+                                   Text("Synced \(lastSync.formatted(.relative(presentation: .named)))")
+                                       .foregroundColor(.gray)
+                                       .font(.caption)
+                               }
+                           }
+                       }
+                   }
                 // Control buttons row
                 HStack(spacing: 12) {
                       Button(action: { scanner.isPaused ? scanner.resume() : scanner.pause() }) {
@@ -177,11 +209,20 @@ struct ContentView: View {
             Rectangle().fill(Color.white.opacity(0.03)).frame(height: 1)
                 .padding(.horizontal, 6).padding(.bottom, 8)
             HStack(spacing: 0) {
-                StatView(number: devicesViewModel.deviceCount, title: "Devices", accentGreen: accentGreen).frame(maxWidth: .infinity)
+                let displayDevices = devicesViewModel.devices.isEmpty && devicesViewModel.isOfflineMode ?
+                    devicesViewModel.offlineDevices : devicesViewModel.devices
+                let deviceCount = displayDevices.count
+                let onlineCount = displayDevices.values.filter { !$0.ips.isEmpty }.count
+                let serviceCount = displayDevices.values.reduce(0) { partial, device in
+                    let uniqueNames = Set(device.services.map { $0.displayName })
+                    return partial + uniqueNames.count
+                }
+
+                StatView(number: deviceCount, title: devicesViewModel.isOfflineMode ? "Offline" : "Devices", accentGreen: accentGreen).frame(maxWidth: .infinity)
                 Divider().background(Color.white.opacity(0.03)).frame(height: 60)
-                StatView(number: devicesViewModel.onlineCount, title: "Online", accentGreen: accentGreen).frame(maxWidth: .infinity)
+                StatView(number: onlineCount, title: "Online", accentGreen: accentGreen).frame(maxWidth: .infinity)
                 Divider().background(Color.white.opacity(0.03)).frame(height: 60)
-                StatView(number: devicesViewModel.serviceCount, title: "Services", accentGreen: accentGreen).frame(maxWidth: .infinity)
+                StatView(number: serviceCount, title: "Services", accentGreen: accentGreen).frame(maxWidth: .infinity)
             }
             .padding(.vertical, 18)
             .padding(.horizontal, 18)
@@ -195,8 +236,10 @@ struct ContentView: View {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundColor(.gray)
                     TextField("Search devices, IPs, MAC, services...", text: $devicesViewModel.searchText)
+                        #if os(iOS)
                         .textInputAutocapitalization(.never)
                         .disableAutocorrection(true)
+                        #endif
                 }
                 .padding(12)
                 .background(Color.white.opacity(0.03))
@@ -279,7 +322,7 @@ struct ContentView: View {
             }
             .navigationTitle("Search & Filter")
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { isSearchPresented = false } }
+                ToolbarItem(placement: .automatic) { Button("Done") { isSearchPresented = false } }
             }
         }
     }
@@ -425,7 +468,7 @@ fileprivate struct DeviceDetailView: View {
             }
             .navigationTitle("Device Details")
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) { Button("Close", action: dismissAction) }
+                ToolbarItem(placement: .automatic) { Button("Close", action: dismissAction) }
             }
         }
     }

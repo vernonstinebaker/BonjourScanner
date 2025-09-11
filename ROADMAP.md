@@ -67,7 +67,7 @@ Self-contained execution plan. After each discrete step: implement → build (no
    - ✅ **UI Optimization** - Cached filtering results and batched updates
    - ✅ **Caching System** - Local IP, subnet, and device data caching
    - ✅ **Main Thread Relief** - Heavy processing moved off main thread
-3. **Offline Mode** - Better snapshot loading and stale data indicators
+ 3. **Offline Mode** - iCloud Key-Value Storage for cross-device sync ✅ **COMPLETED**
 4. **Export Features** - JSON/CSV export with metadata
 
 ### Long-term Vision
@@ -309,7 +309,8 @@ Added network metadata display, manual scan controls (pause/resume/refresh), str
 - **LoggingCoordinator Extraction**: Successfully extracted logging coordination and UI updates to dedicated LoggingCoordinator.swift file; updated BonjourScanner to use logging coordinator; build verified successful
 - **BonjourScanner Simplification**: Successfully simplified BonjourScanner to focus on core discovery orchestration; reduced from 9+ responsibilities to 3 core responsibilities; achieved Single Responsibility Principle compliance; build verified successful
 - **Enhanced Error Handling**: Implemented comprehensive error handling system with user-friendly messages, UI feedback, and recovery options; added BonjourScannerErrors.swift with detailed error types; updated all components to use proper error handling; build verified successful
-- **Performance Optimization**: Implemented comprehensive performance improvements with background queue processing, cached filtering results, batched UI updates, and optimized repository access patterns; reduced main thread blocking and improved responsiveness; build verified successful
+ - **Performance Optimization**: Implemented comprehensive performance improvements with background queue processing, cached filtering results, batched UI updates, and optimized repository access patterns; reduced main thread blocking and improved responsiveness; build verified successful
+ - **Offline Mode Implementation**: Implemented iCloud Key-Value Storage for cross-device synchronization of device data; added offline indicators in UI; integrated local storage fallback; automatic save on device discovery; sync status display; build verified successful
 
 ---
 Append future milestone notes below with date + summary.

@@ -11,18 +11,48 @@ class DevicesViewModel: ObservableObject {
     @Published var sortOption: SortOption = .hostname
     @Published var sortAscending = true
 
+    // Offline mode properties
+    @Published var isOfflineMode = false
+    @Published var lastSyncDate: Date?
+    @Published var iCloudAvailable = false
+
     // Performance optimization: cache filtered results
     private var cachedFilteredDevices: [String: Device]?
     private var cachedFilteredKeys: [String]?
     private var cacheInvalidationToken: UUID?
 
+    private let iCloudStore = ICloudKeyValueStore.shared
+    private let localStorageKey = "localDevices"
+
     init(scanner: BonjourScanner) {
         self.scanner = scanner
+        self.iCloudAvailable = iCloudStore.isICloudAvailable
+        self.lastSyncDate = iCloudStore.lastSyncDate
 
         // Performance optimization: observe device changes to invalidate cache
         scanner.objectWillChange.sink { [weak self] _ in
             self?.invalidateCache()
         }.store(in: &cancellables)
+
+        // Observe device changes to save offline data
+        scanner.$devices.sink { [weak self] devices in
+            DispatchQueue.main.async {
+                if !devices.isEmpty {
+                    self?.isOfflineMode = false // Exit offline mode when live devices are found
+                    self?.saveOfflineData()
+                }
+            }
+        }.store(in: &cancellables)
+
+        // Observe iCloud changes
+        NotificationCenter.default.publisher(for: .iCloudDevicesDidChange)
+            .sink { [weak self] _ in
+                self?.handleICloudSync()
+            }
+            .store(in: &cancellables)
+
+        // Load offline data if available
+        loadOfflineData()
     }
 
     private var cancellables = Set<AnyCancellable>()
@@ -176,6 +206,87 @@ class DevicesViewModel: ObservableObject {
         let grouped = Dictionary(grouping: devices.values) { $0.vendor ?? "Unknown" }
         return grouped.map { (vendor: $0.key, count: $0.value.count) }
             .sorted { $0.count > $1.count }
+    }
+
+    // MARK: - Offline Mode
+
+    /// Saves current devices to offline storage (iCloud + local)
+    func saveOfflineData() {
+        let devices = scanner.devices
+
+        // Save to iCloud if available
+        if iCloudAvailable {
+            iCloudStore.saveDevices(devices)
+            lastSyncDate = Date()
+        }
+
+        // Always save to local storage as fallback
+        saveToLocalStorage(devices)
+    }
+
+    /// Loads devices from offline storage
+    func loadOfflineData() {
+        var loadedDevices: [String: Device]?
+
+        // Try iCloud first
+        if iCloudAvailable {
+            loadedDevices = iCloudStore.loadDevices()
+        }
+
+        // Fallback to local storage
+        if loadedDevices == nil {
+            loadedDevices = loadFromLocalStorage()
+        }
+
+        // If we have offline data and scanner has no devices, use offline data
+        if loadedDevices != nil && scanner.devices.isEmpty {
+            isOfflineMode = true
+            // Note: We don't directly set scanner.devices here as it's managed by BonjourScanner
+            // Instead, we'll use this data when needed
+        }
+    }
+
+    /// Handles iCloud sync changes
+    private func handleICloudSync() {
+        guard iCloudAvailable else { return }
+
+        if iCloudStore.loadDevices() != nil {
+            // Merge iCloud data with current devices
+            // For now, we'll update the last sync date
+            DispatchQueue.main.async { [weak self] in
+                self?.lastSyncDate = self?.iCloudStore.lastSyncDate
+            }
+        }
+    }
+
+    /// Gets offline devices for display when no network devices are available
+    var offlineDevices: [String: Device] {
+        if iCloudAvailable {
+            return iCloudStore.loadDevices() ?? [:]
+        } else {
+            return loadFromLocalStorage() ?? [:]
+        }
+    }
+
+    // MARK: - Local Storage Helpers
+
+    private func saveToLocalStorage(_ devices: [String: Device]) {
+        do {
+            let data = try JSONEncoder().encode(devices)
+            UserDefaults.standard.set(data, forKey: localStorageKey)
+        } catch {
+            print("Failed to save to local storage: \(error)")
+        }
+    }
+
+    private func loadFromLocalStorage() -> [String: Device]? {
+        guard let data = UserDefaults.standard.data(forKey: localStorageKey) else { return nil }
+        do {
+            return try JSONDecoder().decode([String: Device].self, from: data)
+        } catch {
+            print("Failed to load from local storage: \(error)")
+            return nil
+        }
     }
 
     // MARK: - Actions

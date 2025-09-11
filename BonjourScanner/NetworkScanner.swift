@@ -179,10 +179,32 @@ public class NetworkScanner {
     /// Parses MAC address from arp command output
     private func parseMAC(from output: String) throws -> String? {
         guard !output.contains("incomplete") else { return nil }
-        guard let r = output.range(of: "at [0-9a-f:]{17}", options: .regularExpression) else {
-            throw BonjourScannerError.arpCommandFailed(output: output)
+
+        // Look for the pattern "at XX:XX:XX:XX:XX:XX" in the output
+        let lines = output.split(separator: "\n")
+        for line in lines {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.contains(" at ") {
+                let components = trimmed.split(separator: " ")
+                for (index, component) in components.enumerated() {
+                    if component == "at", index + 1 < components.count {
+                        let macCandidate = String(components[index + 1])
+                        // Validate MAC address format
+                        if macCandidate.range(of: "^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$", options: .regularExpression) != nil {
+                            return macCandidate
+                        }
+                    }
+                }
+            }
         }
-        return String(output[r]).replacingOccurrences(of: "at ", with: "")
+
+        // If we can't parse it, but the output doesn't contain "incomplete", log it but don't throw
+        if !output.trimmingCharacters(in: .whitespaces).isEmpty {
+            print("DEBUG: Could not parse MAC from ARP output: \(output)")
+            return nil
+        }
+
+        throw BonjourScannerError.arpCommandFailed(output: output)
     }
 
     /// Gets vendor information for a MAC address using OUI lookup

@@ -65,6 +65,7 @@ struct BonjourScannerTests {
 
     // MARK: - DeviceClassifier Tests
 
+    @MainActor
     @Test func testDeviceClassifierHomePod() {
         let services = Set([
             ServiceInfo(name: "HomePod", port: 7000, type: "_airplay._tcp"),
@@ -79,6 +80,7 @@ struct BonjourScannerTests {
         #expect(result.reason.contains("Hostname contains homepod"))
     }
 
+    @MainActor
     @Test func testDeviceClassifierAppleTV() {
         let services = Set([
             ServiceInfo(name: "AppleTV", port: 7000, type: "_airplay._tcp"),
@@ -92,6 +94,7 @@ struct BonjourScannerTests {
         #expect(result.reason.contains("Hostname contains appletv"))
     }
 
+    @MainActor
     @Test func testDeviceClassifierMacByHostname() {
         let services = Set([
             ServiceInfo(name: "MacBook", port: 22, type: "_ssh._tcp"),
@@ -105,6 +108,7 @@ struct BonjourScannerTests {
         #expect(result.reason.contains("Hostname contains macbook pro"))
     }
 
+    @MainActor
     @Test func testDeviceClassifierPrinter() {
         let services = Set([
             ServiceInfo(name: "Printer", port: 631, type: "_ipp._tcp"),
@@ -118,6 +122,7 @@ struct BonjourScannerTests {
         #expect(result.reason.contains("IPP + Printer"))
     }
 
+    @MainActor
     @Test func testDeviceClassifierXiaomi() {
         let services = Set([
             ServiceInfo(name: "Xiaomi", port: 54321, type: "_miio._udp")
@@ -130,6 +135,7 @@ struct BonjourScannerTests {
         #expect(result.reason.contains("MiIO service"))
     }
 
+    @MainActor
     @Test func testDeviceClassifierUnknown() {
         let services = Set([
             ServiceInfo(name: "Unknown", port: 9999, type: "_unknown._tcp")
@@ -142,6 +148,7 @@ struct BonjourScannerTests {
         #expect(result.reason.contains("Insufficient signals"))
     }
 
+    @MainActor
     @Test func testDeviceClassifierModelHint() {
         let services = Set([
             ServiceInfo(name: "Device", port: 80, type: "_http._tcp")
@@ -156,6 +163,7 @@ struct BonjourScannerTests {
 
     // MARK: - BonjourScanner Tests
 
+    @MainActor
     @Test func testBonjourScannerDeviceCreation() async throws {
         let scanner = BonjourScanner()
 
@@ -165,7 +173,7 @@ struct BonjourScannerTests {
         let services = Set([ServiceInfo(name: "Test", port: 80, type: "_http._tcp")])
 
         // Create device using repository (since devices property is internal)
-        let device = BonjourScanner.Device(
+        let device = Device(
             hostname: hostname,
             ips: [ip],
             services: services,
@@ -200,6 +208,7 @@ struct BonjourScannerTests {
         #expect(unknownName == ":9999")
     }
 
+    @MainActor
     @Test func testBonjourScannerClassification() async throws {
         let scanner = BonjourScanner()
 
@@ -211,7 +220,7 @@ struct BonjourScannerTests {
             ServiceInfo(name: "HomePod", port: 51826, type: "_hap._tcp")
         ])
 
-        let device = BonjourScanner.Device(
+        let device = Device(
             hostname: hostname,
             ips: ["192.168.1.100"],
             services: services,
@@ -226,7 +235,7 @@ struct BonjourScannerTests {
         await scanner.updateDevice(hostname, device: device)
 
         // Apply classification (async)
-        await scanner.applyClassification(for: hostname)
+        try await scanner.applyClassification(for: hostname)
 
         // Verify classification
         let updatedDevice = await scanner.getDevice(hostname)
@@ -260,12 +269,13 @@ struct BonjourScannerTests {
         #expect(scanner.isPaused == false)
     }
 
+    @MainActor
     @Test func testBonjourScannerRefresh() async throws {
         let scanner = BonjourScanner()
 
         // Add a test device
         let hostname = "TestDevice.local"
-        let device = BonjourScanner.Device(
+        let device = Device(
             hostname: hostname,
             ips: ["192.168.1.100"],
             services: [],
@@ -292,6 +302,86 @@ struct BonjourScannerTests {
         retrievedDevice = await scanner.getDevice(hostname)
         #expect(retrievedDevice == nil)
         #expect(scanner.isPaused == false)
+    }
+
+    // MARK: - Offline Mode Tests
+
+    @MainActor
+    @Test func testICloudKeyValueStoreSaveLoad() {
+        let store = ICloudKeyValueStore.shared
+
+        // Test saving devices
+        let testDevices: [String: Device] = [
+            "device1": Device(
+                hostname: "TestDevice1.local",
+                ips: ["192.168.1.100"],
+                services: [ServiceInfo(name: "Test", port: 80, type: "_http._tcp")],
+                mac: "AA:BB:CC:DD:EE:FF",
+                vendor: "Test Vendor",
+                deviceType: "Test Device",
+                modelHint: nil,
+                deviceTypeConfidence: .high,
+                classificationReason: "Test classification"
+            )
+        ]
+
+        store.saveDevices(testDevices)
+
+        // Test loading devices
+        let loadedDevices = store.loadDevices()
+
+        #expect(loadedDevices != nil)
+        #expect(loadedDevices?["device1"]?.hostname == "TestDevice1.local")
+        #expect(loadedDevices?["device1"]?.mac == "AA:BB:CC:DD:EE:FF")
+        #expect(loadedDevices?["device1"]?.vendor == "Test Vendor")
+    }
+
+    @MainActor
+    @Test func testDevicesViewModelOfflineMode() async throws {
+        let scanner = BonjourScanner()
+        let viewModel = DevicesViewModel(scanner: scanner)
+
+        // Initially should not be in offline mode
+        #expect(viewModel.isOfflineMode == false)
+
+        // Add a device to trigger offline saving
+        let hostname = "OfflineDevice.local"
+        let device = Device(
+            hostname: hostname,
+            ips: ["192.168.1.200"],
+            services: [ServiceInfo(name: "Offline", port: 443, type: "_https._tcp")],
+            mac: nil,
+            vendor: nil,
+            deviceType: nil,
+            modelHint: nil,
+            deviceTypeConfidence: .unknown,
+            classificationReason: nil
+        )
+
+        await scanner.updateDevice(hostname, device: device)
+
+        // Wait a moment for async operations
+        try await Task.sleep(nanoseconds: 50_000_000) // 0.05 seconds
+
+        // Test offline data saving
+        viewModel.saveOfflineData()
+
+        // Test loading offline data
+        viewModel.loadOfflineData()
+
+        // Should have offline devices available
+        let offlineDevices = viewModel.offlineDevices
+        #expect(!offlineDevices.isEmpty)
+        #expect(offlineDevices[hostname]?.hostname == hostname)
+    }
+
+    @MainActor
+    @Test func testDevicesViewModelICloudAvailability() {
+        let viewModel = DevicesViewModel(scanner: BonjourScanner())
+
+        // Test iCloud availability (this will depend on the test environment)
+        let isAvailable = viewModel.iCloudAvailable
+        #expect(isAvailable == ICloudKeyValueStore.shared.isICloudAvailable)
     }
 
     @Test func example() async throws {
