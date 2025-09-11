@@ -107,7 +107,7 @@ struct DeviceClassifier {
 
     private static let strategies: [ClassificationStrategy] = [
         // High priority: Model hint patterns
-        ModelHintStrategy(priority: 100),
+        ModelHintStrategy(),
 
         // High priority: Specific hostname patterns (most specific first)
         HostnamePatternStrategy(patterns: [

@@ -33,13 +33,17 @@ final class NetworkInfoService: ObservableObject {
     private var ticker: AnyCancellable?
 
     init(refreshInterval: TimeInterval = 15) {
-        update()
+        Task { @MainActor in self.update() }
         monitor = NWPathMonitor()
-        monitor?.pathUpdateHandler = { [weak self] _ in self?.update() }
+        monitor?.pathUpdateHandler = { [weak self] _ in
+            Task { @MainActor in self?.update() }
+        }
         monitor?.start(queue: queue)
         ticker = Timer.publish(every: refreshInterval, on: .main, in: .common)
             .autoconnect()
-            .sink { [weak self] _ in self?.update() }
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.update() }
+            }
     }
 
     private func update() {
@@ -249,7 +253,7 @@ final class NetworkInfoService: ObservableObject {
             // Use NetworkExtension for iOS 14+
             // Note: Requires location permissions and proper entitlements
             let semaphore = DispatchSemaphore(value: 0)
-            var result: String?
+            var result: String? = nil
 
             NEHotspotNetwork.fetchCurrent { network in
                 print("NetworkInfoService: NEHotspotNetwork callback received")
@@ -390,7 +394,7 @@ final class NetworkInfoService: ObservableObject {
             var addr = ifa.ifa_addr.pointee
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             let r = getnameinfo(&addr, socklen_t(addr.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
-            guard r == 0, let ip = String(validatingUTF8: host) else { continue }
+            guard r == 0, let ip = String(validating: host, as: UTF8.self) else { continue }
             let name = String(cString: ifa.ifa_name)
 
             // Check if this is a VPN interface
@@ -442,7 +446,7 @@ final class NetworkInfoService: ObservableObject {
             var addr = ifa.ifa_addr.pointee
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             let r = getnameinfo(&addr, socklen_t(addr.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
-            guard r == 0, let ip = String(validatingUTF8: host) else { continue }
+            guard r == 0, let ip = String(validating: host, as: UTF8.self) else { continue }
             let name = String(cString: ifa.ifa_name)
 
             let isVPN = vpnPatterns.contains { name.hasPrefix($0) }

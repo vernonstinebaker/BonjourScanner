@@ -9,6 +9,11 @@ class LoggingCoordinator {
     private var debugLog: [String] = []
     private let debugLogUpdateHandler: ([String]) -> Void
 
+    // Performance optimization: throttle UI updates to prevent overwhelming the main thread
+    private var lastUIUpdateTime: Date = .distantPast
+    private let uiUpdateThrottleInterval: TimeInterval = 0.1 // 100ms minimum between UI updates
+    private var pendingUIUpdate: DispatchWorkItem?
+
     init(logger: LoggingService.Logger, debugLogUpdateHandler: @escaping ([String]) -> Void) {
         self.logger = logger
         self.debugLogUpdateHandler = debugLogUpdateHandler
@@ -25,8 +30,36 @@ class LoggingCoordinator {
             let logs = await logger.getLogs()
             await MainActor.run {
                 self.debugLog = logs
+                self.scheduleThrottledUIUpdate(logs)
+            }
+        }
+    }
+
+    /// Schedules a throttled UI update to prevent overwhelming the main thread
+    private func scheduleThrottledUIUpdate(_ logs: [String]) {
+        // Cancel any pending update
+        pendingUIUpdate?.cancel()
+
+        let now = Date()
+        let timeSinceLastUpdate = now.timeIntervalSince(lastUIUpdateTime)
+
+        if timeSinceLastUpdate >= uiUpdateThrottleInterval {
+            // Update immediately if enough time has passed
+            lastUIUpdateTime = now
+            debugLogUpdateHandler(logs)
+        } else {
+            // Schedule delayed update
+            let workItem = DispatchWorkItem { [weak self] in
+                guard let self = self else { return }
+                self.lastUIUpdateTime = Date()
                 self.debugLogUpdateHandler(logs)
             }
+
+            pendingUIUpdate = workItem
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + (uiUpdateThrottleInterval - timeSinceLastUpdate),
+                execute: workItem
+            )
         }
     }
 
