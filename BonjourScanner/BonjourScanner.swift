@@ -628,7 +628,6 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
 
         // Get current devices
         Task {
-            let currentDevices = await repository.getDevices()
 
             for (ipString, macString) in arpTable {
                 // Check if we have a device with this IP
@@ -647,18 +646,18 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                         let deviceKeyForVendor = existingDevice.key
                         processingQueue.async { [weak self] in
                             guard let self else { return }
-                            do {
-                                if let vendor = try self.networkScanner.getVendor(from: macForVendor) {
-                                    Task { @MainActor in
+                            Task { @MainActor in
+                                do {
+                                    if let vendor = try self.networkScanner.getVendor(from: macForVendor) {
                                         if var deviceToUpdate = await self.repository.getDevice(key: deviceKeyForVendor) {
                                             deviceToUpdate.vendor = vendor
                                             await self.repository.updateDevice(key: deviceKeyForVendor, device: deviceToUpdate)
                                             await self.updatePublishedDevices()
                                         }
                                     }
+                                } catch {
+                                    // Vendor lookup failed - this is expected for many MACs
                                 }
-                            } catch {
-                                // Vendor lookup failed - normal for many MACs
                             }
                         }
                         updatedCount += 1
@@ -841,19 +840,19 @@ class BonjourScanner: NSObject, NetServiceBrowserDelegate, NetServiceDelegate, O
                         let macForVendor = mac
                         self.processingQueue.async { [weak self] in
                             guard let self else { return }
-                            do {
-                                if let vendor = try self.networkScanner.getVendor(from: macForVendor) {
-                                    Task { @MainActor in
+                            Task { @MainActor in
+                                do {
+                                    if let vendor = try self.networkScanner.getVendor(from: macForVendor) {
                                         // Update device with vendor info
                                         var updatedDevice = await self.repository.getDevice(key: deviceKey) ?? device
                                         updatedDevice.vendor = vendor
                                         await self.repository.updateDevice(key: deviceKey, device: updatedDevice)
                                         await self.updatePublishedDevices()
                                     }
+                                } catch {
+                                    // Vendor lookup failed - this is expected for many MACs
+                                    // Don't log these failures as they're normal
                                 }
-                            } catch {
-                                // Vendor lookup failed - this is expected for many MACs
-                                // Don't log these failures as they're normal
                             }
                         }
 
