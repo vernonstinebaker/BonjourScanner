@@ -122,8 +122,15 @@ Self-contained execution plan. After each discrete step: implement → build (no
 - **16.1**: ✅ Performed clean build (xcodebuild clean build) - no warnings or errors
 - **16.2**: ✅ Executed full test suite (xcodebuild test) - all tests pass
 - **16.3**: ✅ Verified test coverage is comprehensive and up-to-date with current architecture
-- **16.4**: ✅ Updated ROADMAP.md with verification results and completion status
+- **16.4**: ✅ Updated ROADMAP.md with verification completion status
 - **16.5**: ✅ Ready for git commit with clean codebase
+
+**Step 17: Warning Resolution** ✅ COMPLETED
+- **17.1**: ✅ Fixed unused 'model' variable in BonjourService.swift by passing it to deviceStore
+- **17.2**: ✅ Removed unreachable catch blocks in NetworkScanner.swift and ServiceOrchestrator.swift
+- **17.3**: ✅ Fixed MainActor isolation issues in OUILoader.swift by capturing ouiDict locally
+- **17.4**: ✅ Verified build completes with zero code warnings
+- **17.5**: ✅ Committed warning fixes to git with detailed descriptions
 
 #### Performance Improvements Achieved
 
