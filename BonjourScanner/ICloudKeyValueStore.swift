@@ -21,14 +21,23 @@ final class ICloudKeyValueStore {
             forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
             object: store,
             queue: .main
-        ) { [weak self] _ in
-            self?.lastSyncDate = Date()
-            NotificationCenter.default.post(name: .iCloudDevicesDidChange, object: nil)
+        ) { _ in
+            Task { @MainActor in
+                self.lastSyncDate = Date()
+                NotificationCenter.default.post(name: .iCloudDevicesDidChange, object: nil)
+            }
         }
         _ = store.synchronize()
     }
 
     func setNetwork(_ network: String) { self.networkKey = network }
+
+    @discardableResult
+    func synchronize() -> Bool {
+        let ok = store.synchronize()
+        Task { @MainActor in self.lastSyncDate = Date() }
+        return ok
+    }
 
     private var devicesKey: String { "devices-\(networkKey)" }
     private var metadataKey: String { "devices-meta-\(networkKey)" }
@@ -41,7 +50,7 @@ final class ICloudKeyValueStore {
             store.set(data, forKey: devicesKey)
             let meta: [String: Any] = ["savedAt": Date().timeIntervalSince1970]
             store.set(meta, forKey: metadataKey)
-            lastSyncDate = Date()
+            Task { @MainActor in self.lastSyncDate = Date() }
             store.synchronize()
             NotificationCenter.default.post(name: .iCloudDevicesDidChange, object: nil)
         } catch { /* ignore */ }
@@ -61,7 +70,7 @@ final class ICloudKeyValueStore {
     func clearDevices() {
         store.removeObject(forKey: devicesKey)
         store.removeObject(forKey: metadataKey)
-        lastSyncDate = Date()
+        Task { @MainActor in self.lastSyncDate = Date() }
         store.synchronize()
         NotificationCenter.default.post(name: .iCloudDevicesDidChange, object: nil)
     }
