@@ -139,6 +139,14 @@ Self-contained execution plan. After each discrete step: implement → build (no
 - **18.4**: ✅ Verified build completes with zero code warnings
 - **18.5**: ✅ Committed final fixes to git
 
+**Step 19: Online/Offline Indicator Fix** ✅ COMPLETED
+- **19.1**: ✅ Modified mergeOfflineDevices to clear lastSeen for offline-loaded devices
+- **19.2**: ✅ Updated DeviceCardView to show red circle for offline, green for online devices
+- **19.3**: ✅ Updated DeviceDetailView indicator to use red for offline status
+- **19.4**: ✅ Enhanced ARP discovery to update lastSeen for existing devices
+- **19.5**: ✅ Devices loaded from KV store now appear offline until confirmed by Bonjour/ARP
+- **19.6**: ✅ Build completes with zero code warnings
+
 #### Performance Improvements Achieved
 
 **🚀 Faster Startup:**
