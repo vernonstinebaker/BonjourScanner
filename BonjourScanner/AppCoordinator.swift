@@ -1,7 +1,10 @@
+#if LEGACY_COORDINATORS
 import Foundation
 import Combine
 
-/// Main application coordinator that manages the device discovery pipeline
+/// DEPRECATED: AppCoordinator has been superseded by AppModel which now directly coordinates services.
+/// This file remains in the repository for reference during transition.
+@available(*, deprecated, message: "Use AppModel instead; AppCoordinator is no longer used.")
 class AppCoordinator: ObservableObject {
     @Published var deviceStore: DeviceStore
     @Published var debugLog: [String] = []
@@ -184,3 +187,4 @@ class AppCoordinator: ObservableObject {
         loggingCoordinator.log("🗑️ All data cleared - KV store and local devices removed")
     }
 }
+#endif

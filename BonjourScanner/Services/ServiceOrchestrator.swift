@@ -1,3 +1,4 @@
+#if LEGACY_COORDINATORS
 import Foundation
 import Combine
 
@@ -135,7 +136,7 @@ class ServiceOrchestrator {
             let batchSize = 10
             let maxBatches = 5 // Limit to prevent long-running scans
 
-            for (batchIndex, batch) in subnetIPs.chunked(into: batchSize).enumerated() {
+            for (batchIndex, batch) in subnetIPs.chunkedLocal(into: batchSize).enumerated() {
                 // Stop after maxBatches to prevent indefinite scanning
                 if batchIndex >= maxBatches {
                     loggingCoordinator.log("⏹️ Subnet scan limited to \(maxBatches * batchSize) IPs")
@@ -239,7 +240,7 @@ class ServiceOrchestrator {
 // MARK: - Helper Extensions
 
 extension Array {
-    func chunked(into size: Int) -> [[Element]] {
+    func chunkedLocal(into size: Int) -> [[Element]] {
         return stride(from: 0, to: count, by: size).map {
             Array(self[$0..<Swift.min($0 + size, count)])
         }
@@ -257,3 +258,4 @@ extension ServiceOrchestrator {
         return nil
     }
 }
+#endif

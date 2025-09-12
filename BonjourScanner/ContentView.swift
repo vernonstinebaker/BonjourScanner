@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
-    @EnvironmentObject private var appCoordinator: AppCoordinator
+    @EnvironmentObject private var appModel: AppModel
     @EnvironmentObject private var deviceStore: DeviceStore  // Primary data source as recommended
     @State private var selectedDeviceKey: String? = nil
     @State private var isSearchPresented = false
@@ -222,9 +222,9 @@ struct ContentView: View {
                       // Control buttons row
                       HStack(spacing: 12) {
                           Button(action: {
-                              appCoordinator.togglePauseResume()
+                              appModel.togglePauseResume()
                           }) {
-                              Label(appCoordinator.isPaused ? "Resume" : "Pause", systemImage: appCoordinator.isPaused ? "play.fill" : "pause.fill")
+                              Label(appModel.isPaused ? "Resume" : "Pause", systemImage: appModel.isPaused ? "play.fill" : "pause.fill")
                                   .font(.caption.weight(.semibold))
                                   .padding(.horizontal, 12).padding(.vertical, 6)
                                   .background(Color.white.opacity(0.08))
@@ -233,7 +233,7 @@ struct ContentView: View {
                           }
                           .buttonStyle(.plain)
                           Button(action: {
-                              appCoordinator.refresh()
+                              appModel.refresh()
                           }) {
                               Label("Refresh", systemImage: "arrow.clockwise")
                                   .font(.caption.weight(.semibold))
@@ -244,7 +244,7 @@ struct ContentView: View {
                           }
                           .buttonStyle(.plain)
                           Button(action: {
-                              appCoordinator.saveOfflineData()
+                              appModel.saveOfflineData()
                           }) {
                               Label("Save", systemImage: "icloud.and.arrow.up")
                                   .font(.caption.weight(.semibold))

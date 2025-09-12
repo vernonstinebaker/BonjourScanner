@@ -9,12 +9,14 @@ class DeviceStore: ObservableObject {
     private let loggingCoordinator: LoggingCoordinator
     private let classificationService: DeviceClassificationService
 
-    init(loggingCoordinator: LoggingCoordinator, classificationService: DeviceClassificationService) {
+    init(loggingCoordinator: LoggingCoordinator, classificationService: DeviceClassificationService, loadFromICloud: Bool = true) {
         self.loggingCoordinator = loggingCoordinator
         self.classificationService = classificationService
 
-        // Load devices from iCloud KV store at initialization
-        loadFromiCloud()
+        // Load devices from iCloud KV store at initialization (optional)
+        if loadFromICloud {
+            loadFromiCloud()
+        }
     }
 
     /// Loads devices from iCloud Key-Value store

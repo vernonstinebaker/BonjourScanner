@@ -9,43 +9,42 @@ import SwiftUI
 
 @main
 struct BonjourScannerApp: App {
-    @StateObject private var appCoordinator = AppCoordinator()
+    @StateObject private var appModel = AppModel()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .environmentObject(appCoordinator)
-                .environmentObject(appCoordinator.deviceStore) // Inject DeviceStore as recommended
+                .environmentObject(appModel)
+                .environmentObject(appModel.deviceStore)
+                .task { appModel.start() }
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
             if newPhase == .background || newPhase == .inactive {
                 // Save device data when app goes to background or becomes inactive
-                appCoordinator.saveOfflineData()
+                appModel.saveOfflineData()
             }
         }
         .commands {
-            FileCommands(appCoordinator: appCoordinator)
+            FileCommands(appModel: appModel)
         }
     }
 }
 
 struct FileCommands: Commands {
-    let appCoordinator: AppCoordinator
+    let appModel: AppModel
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
             Divider()
             Button("Clear KV Store") {
-                Task {
-                    await clearKVStore()
-                }
+                Task { await clearKVStore() }
             }
             .keyboardShortcut("k", modifiers: [.command, .shift])
         }
     }
 
     private func clearKVStore() async {
-        appCoordinator.clearAllData()
+        appModel.clearAllData()
     }
 }
