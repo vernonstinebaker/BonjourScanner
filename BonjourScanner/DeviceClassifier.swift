@@ -9,8 +9,23 @@ struct DeviceClassifier {
 
     enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible {
         case unknown = 0, low = 1, medium = 2, high = 3
-        static func < (lhs: DeviceTypeConfidence, rhs: DeviceTypeConfidence) -> Bool { lhs.rawValue < rhs.rawValue }
-        var description: String { switch self { case .unknown: return "Unknown"; case .low: return "Low"; case .medium: return "Medium"; case .high: return "High" } }
+
+        static func < (lhs: DeviceTypeConfidence, rhs: DeviceTypeConfidence) -> Bool {
+            lhs.rawValue < rhs.rawValue
+        }
+
+        static func == (lhs: DeviceTypeConfidence, rhs: DeviceTypeConfidence) -> Bool {
+            lhs.rawValue == rhs.rawValue
+        }
+
+        var description: String {
+            switch self {
+            case .unknown: return "Unknown"
+            case .low: return "Low"
+            case .medium: return "Medium"
+            case .high: return "High"
+            }
+        }
     }
 
     struct Context {
@@ -68,6 +83,12 @@ struct DeviceClassifier {
                 let hasExcluded = !normalizedExcluded.isDisjoint(with: serviceTypes)
 
                 if hasRequired && !hasExcluded {
+                    // Special handling for Xiaomi devices - check if we can parse a better device type from hostname
+                    if pattern.deviceType == "Xiaomi Device" {
+                        if let xiaomiDeviceType = DeviceClassifier.parseXiaomiDeviceName(context.hostname.lowercased()) {
+                            return Classification(type: xiaomiDeviceType, confidence: .high, reason: "Xiaomi device name parsing")
+                        }
+                    }
                     return Classification(type: pattern.deviceType, confidence: pattern.confidence, reason: pattern.reason)
                 }
             }
@@ -151,55 +172,14 @@ struct DeviceClassifier {
                 reason: "AirPlay + RAOP + HomeKit signature"
             ),
             // Medium confidence patterns - Apple TV patterns before HomePod to avoid misclassification
-            ServiceSignatureStrategy.ServicePattern(
-                requiredServices: ["_airplay._tcp"],
-                excludedServices: ["_raop._tcp", "_hap._tcp", "_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp"],
-                deviceType: "Apple TV",
-                confidence: .medium,
-                reason: "AirPlay without RAOP/HomeKit (Apple TV)"
-            ),
-            ServiceSignatureStrategy.ServicePattern(
-                requiredServices: ["_airplay._tcp", "_raop._tcp"],
-                excludedServices: ["_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp", "_mediaremotetv._tcp"],
-                deviceType: "HomePod",
-                confidence: .medium,
-                reason: "AirPlay + RAOP signature"
-            ),
-            ServiceSignatureStrategy.ServicePattern(
-                requiredServices: ["_airplay._tcp", "_hap._tcp", "_raop._tcp"],
-                excludedServices: ["_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp", "_mediaremotetv._tcp"],
-                deviceType: "HomePod",
-                confidence: .medium,
-                reason: "AirPlay + HomeKit + RAOP signature"
-            ),
-            ServiceSignatureStrategy.ServicePattern(
-                requiredServices: ["_airplay._tcp", "_raop._tcp"],
-                excludedServices: ["_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp", "_mediaremotetv._tcp"],
-                deviceType: "HomePod",
-                confidence: .medium,
-                reason: "AirPlay + RAOP signature"
-            ),
-            ServiceSignatureStrategy.ServicePattern(
-                requiredServices: ["_airplay._tcp", "_hap._tcp", "_raop._tcp"],
-                excludedServices: ["_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp", "_mediaremotetv._tcp"],
-                deviceType: "HomePod",
-                confidence: .medium,
-                reason: "AirPlay + HomeKit + RAOP signature"
-            ),
-            ServiceSignatureStrategy.ServicePattern(
-                requiredServices: ["_mediaremotetv._tcp"],
-                excludedServices: ["_raop._tcp", "_ssh._tcp", "_smb._tcp"],
-                deviceType: "Apple TV",
-                confidence: .high,
-                reason: "Media Remote TV signature"
-            ),
-            ServiceSignatureStrategy.ServicePattern(
-                requiredServices: ["_airplay._tcp"],
-                excludedServices: ["_raop._tcp", "_hap._tcp", "_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp"],
-                deviceType: "Apple TV",
-                confidence: .medium,
-                reason: "AirPlay without RAOP/HomeKit (Apple TV)"
-            ),
+              ServiceSignatureStrategy.ServicePattern(
+                  requiredServices: ["_airplay._tcp"],
+                  excludedServices: ["_hap._tcp", "_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp"],
+                  deviceType: "Apple TV",
+                  confidence: .medium,
+                  reason: "AirPlay without HomeKit (Apple TV)"
+              ),
+
             ServiceSignatureStrategy.ServicePattern(
                 requiredServices: ["_ipp._tcp", "_printer._tcp"],
                 excludedServices: [],
@@ -210,9 +190,9 @@ struct DeviceClassifier {
             ServiceSignatureStrategy.ServicePattern(
                 requiredServices: ["_miio._udp"],
                 excludedServices: [],
-                deviceType: "Xiaomi Mi Device",
-                confidence: .medium,
-                reason: "MiIO service"
+                deviceType: "Xiaomi Device",
+                confidence: .low,
+                reason: "MiIO service (generic)"
             )
         ], priority: 80),
 
@@ -269,8 +249,10 @@ struct DeviceClassifier {
 
         // Fallback: Check for additional patterns not covered by strategies
         let lowerHostname = ctx.hostname.lowercased()
-        let serviceTypes = Set(ctx.services.map { $0.type.lowercased() })
+        let serviceTypes = Set(ctx.services.map { $0.type.lowercased().replacingOccurrences(of: ".local.", with: "").replacingOccurrences(of: ".", with: "") })
         let vendorLower = (ctx.vendor ?? "").lowercased()
+
+
 
         // Additional fallback patterns
         if vendorLower.contains("raspberry") {
@@ -280,10 +262,14 @@ struct DeviceClassifier {
         if serviceTypes.contains(where: { $0.contains("asquic") }) {
             let hasRAOP = serviceTypes.contains(where: { $0.contains("raop") })
             let hasAirPlay = serviceTypes.contains(where: { $0.contains("airplay") })
+            let hasHomeKit = serviceTypes.contains(where: { $0.contains("hap") })
             let hasCompanion = serviceTypes.contains(where: { $0.contains("companion") })
 
-            if hasRAOP && hasAirPlay {
-                return Classification(type: "HomePod", confidence: .medium, reason: "ASQUIC + AirPlay + RAOP")
+            if hasRAOP && hasAirPlay && hasHomeKit {
+                return Classification(type: "HomePod", confidence: .medium, reason: "ASQUIC + AirPlay + RAOP + HomeKit")
+            }
+            if hasRAOP && hasAirPlay && !hasHomeKit {
+                return Classification(type: "Apple TV", confidence: .medium, reason: "ASQUIC + AirPlay + RAOP (no HomeKit)")
             }
             if hasAirPlay && !hasRAOP {
                 return Classification(type: "Apple TV", confidence: .medium, reason: "ASQUIC + AirPlay")
@@ -294,6 +280,83 @@ struct DeviceClassifier {
         }
 
         return Classification(type: nil, confidence: .unknown, reason: "Insufficient signals")
+    }
+
+    /// Parses Xiaomi device names to extract meaningful device types
+    static func parseXiaomiDeviceName(_ hostname: String) -> String? {
+        let lowerHostname = hostname.lowercased()
+
+        // Common Xiaomi device name patterns
+        let devicePatterns: [(pattern: String, deviceType: String)] = [
+            // Air purifiers
+            ("airpurifier", "Air Purifier"),
+            ("air-purifier", "Air Purifier"),
+            ("zhimi-airpurifier", "Air Purifier"),
+
+            // Humidifiers
+            ("humidifier", "Humidifier"),
+            ("zhimi-humidifier", "Humidifier"),
+
+            // Fans
+            ("fan", "Fan"),
+            ("zhimi-fan", "Fan"),
+
+            // Lights/Bulbs
+            ("bulb", "Smart Bulb"),
+            ("light", "Smart Light"),
+            ("yeelink-light", "Smart Light"),
+
+            // Switches/Plugs
+            ("switch", "Smart Switch"),
+            ("plug", "Smart Plug"),
+            ("socket", "Smart Socket"),
+
+            // Sensors
+            ("sensor", "Sensor"),
+            ("gateway", "Smart Gateway"),
+            ("weather", "Weather Station"),
+
+            // Cameras
+            ("camera", "Smart Camera"),
+            ("xiaofang", "Smart Camera"),
+
+            // Vacuum cleaners
+            ("vacuum", "Robot Vacuum"),
+            ("sweeper", "Robot Vacuum"),
+
+            // Repeaters/Extenders
+            ("repeater", "Network Repeater"),
+            ("extender", "Network Extender"),
+            ("amplifier", "WiFi Amplifier"),
+
+            // Door locks
+            ("lock", "Smart Lock"),
+            ("door", "Smart Door Lock"),
+
+            // Thermostats
+            ("thermostat", "Thermostat"),
+            ("heater", "Smart Heater"),
+
+            // Generic Xiaomi devices
+            ("xiaomi", "Xiaomi Device"),
+            ("yeelink", "Yeelight Device"),
+            ("zhimi", "Zhimi Device"),
+            ("miot", "MiOT Device")
+        ]
+
+        // Check for exact pattern matches
+        for (pattern, deviceType) in devicePatterns {
+            if lowerHostname.contains(pattern) {
+                return deviceType
+            }
+        }
+
+        // If no specific pattern matches, return generic Xiaomi device
+        if lowerHostname.contains("xiaomi") || lowerHostname.contains("miio") {
+            return "Xiaomi Device"
+        }
+
+        return nil
     }
 
     // MARK: - Model Hint Strategy (High Priority)

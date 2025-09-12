@@ -62,7 +62,8 @@ class DeviceClassificationService: DeviceClassificationServiceProtocol {
 
         if let deviceType = classification.type {
             let shouldUpdate = device.deviceType == nil ||
-                                classification.confidence >= device.deviceTypeConfidence ||
+                                device.deviceType != deviceType ||
+                                classification.confidence > device.deviceTypeConfidence ||
                                 (device.deviceType == deviceType && classification.confidence > device.deviceTypeConfidence)
 
             if shouldUpdate {

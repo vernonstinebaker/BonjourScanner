@@ -101,6 +101,54 @@ struct BonjourScannerTests {
     }
 
     @MainActor
+    @Test func testDeviceClassifierAppleTVWithAirPlayAndRAOP() {
+        // Test Apple TV with AirPlay + RAOP but no HomeKit - should not be classified as HomePod
+        let services = Set([
+            ServiceInfo(name: "AppleTV", port: 7000, type: "_airplay._tcp"),
+            ServiceInfo(name: "AppleTV", port: 7000, type: "_raop._tcp")
+        ])
+        let context = DeviceClassifier.Context(hostname: "AppleTV", vendor: "Apple", modelHint: nil, services: services)
+        let result = DeviceClassifier.classify(context)
+
+        #expect(result.type == "Apple TV")
+        #expect(result.confidence == .medium)
+        #expect(result.reason.contains("AirPlay without RAOP/HomeKit"))
+    }
+
+    @MainActor
+    @Test func testDeviceClassifierAppleTVWithASQUIC() {
+        // Test Apple TV with ASQUIC + AirPlay + RAOP but no HomeKit - should be Apple TV
+        let services = Set([
+            ServiceInfo(name: "AppleTV", port: 80, type: "_asquic._udp"),
+            ServiceInfo(name: "AppleTV", port: 7000, type: "_airplay._tcp"),
+            ServiceInfo(name: "AppleTV", port: 7000, type: "_raop._tcp")
+        ])
+        let context = DeviceClassifier.Context(hostname: "AppleTV", vendor: "Apple", modelHint: nil, services: services)
+        let result = DeviceClassifier.classify(context)
+
+        #expect(result.type == "Apple TV")
+        #expect(result.confidence == .medium)
+        #expect(result.reason.contains("ASQUIC + AirPlay + RAOP (no HomeKit)"))
+    }
+
+    @MainActor
+    @Test func testDeviceClassifierHomePodWithASQUIC() {
+        // Test HomePod with ASQUIC + AirPlay + RAOP + HomeKit - should be HomePod
+        let services = Set([
+            ServiceInfo(name: "HomePod", port: 80, type: "_asquic._udp"),
+            ServiceInfo(name: "HomePod", port: 7000, type: "_airplay._tcp"),
+            ServiceInfo(name: "HomePod", port: 7000, type: "_raop._tcp"),
+            ServiceInfo(name: "HomePod", port: 51826, type: "_hap._tcp")
+        ])
+        let context = DeviceClassifier.Context(hostname: "HomePod", vendor: "Apple", modelHint: nil, services: services)
+        let result = DeviceClassifier.classify(context)
+
+        #expect(result.type == "HomePod")
+        #expect(result.confidence == .medium)
+        #expect(result.reason.contains("ASQUIC + AirPlay + RAOP + HomeKit"))
+    }
+
+    @MainActor
     @Test func testDeviceClassifierMacByHostname() {
         let services = Set([
             ServiceInfo(name: "MacBook", port: 22, type: "_ssh._tcp"),
@@ -129,16 +177,42 @@ struct BonjourScannerTests {
     }
 
     @MainActor
-    @Test func testDeviceClassifierXiaomi() {
+    @Test func testDeviceClassifierXiaomiAirPurifier() {
         let services = Set([
             ServiceInfo(name: "Xiaomi", port: 54321, type: "_miio._udp")
         ])
-        let context = DeviceClassifier.Context(hostname: "Xiaomi-AirPurifier.local", vendor: nil, modelHint: nil, services: services)
+        let context = DeviceClassifier.Context(hostname: "zhimi-airpurifier-m1_miio.local", vendor: nil, modelHint: nil, services: services)
         let result = DeviceClassifier.classify(context)
 
-        #expect(result.type == "Zhimi Air Purifier")
-        #expect(result.confidence == .medium)
-        #expect(result.reason.contains("MiIO service"))
+        #expect(result.type == "Air Purifier")
+        #expect(result.confidence == .high)
+        #expect(result.reason.contains("Xiaomi device name parsing"))
+    }
+
+    @MainActor
+    @Test func testDeviceClassifierXiaomiRepeater() {
+        let services = Set([
+            ServiceInfo(name: "Xiaomi", port: 54321, type: "_miio._udp")
+        ])
+        let context = DeviceClassifier.Context(hostname: "xiaomi-repeater-v3_miio.local", vendor: nil, modelHint: nil, services: services)
+        let result = DeviceClassifier.classify(context)
+
+        #expect(result.type == "Network Repeater")
+        #expect(result.confidence == .high)
+        #expect(result.reason.contains("Xiaomi device name parsing"))
+    }
+
+    @MainActor
+    @Test func testDeviceClassifierXiaomiGeneric() {
+        let services = Set([
+            ServiceInfo(name: "Xiaomi", port: 54321, type: "_miio._udp")
+        ])
+        let context = DeviceClassifier.Context(hostname: "xiaomi-device.local", vendor: nil, modelHint: nil, services: services)
+        let result = DeviceClassifier.classify(context)
+
+        #expect(result.type == "Xiaomi Device")
+        #expect(result.confidence == .high)
+        #expect(result.reason.contains("Xiaomi device name parsing"))
     }
 
     @MainActor
