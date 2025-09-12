@@ -4,7 +4,7 @@ import Foundation
 /// Parses oui.csv file and provides thread-safe access to vendor information.
 final class OUILoader {
     private var ouiDict: [String: String] = [:]
-    private let queue = DispatchQueue(label: "OUILoader.queue")
+    private let queue = DispatchQueue(label: "OUILoader.queue") // Serial queue for thread safety
 
     init() {
         loadOUIDatabase()
@@ -109,28 +109,57 @@ final class OUILoader {
 
     /// Get vendor name for a given MAC address
     /// - Parameter mac: MAC address string
-    /// - Returns: Vendor name if found, nil otherwise
-    func getVendor(for mac: String) -> String? {
+    /// - Parameter completion: Completion handler called with vendor name or nil
+    func getVendor(for mac: String, completion: @Sendable @escaping (String?) -> Void) {
         // OUI is first 6 characters of MAC with colons removed, then uppercase
         let oui = mac.replacingOccurrences(of: ":", with: "").prefix(6).uppercased()
-        let (vendor, totalCount) = queue.sync { () -> (String?, Int) in
-            return (ouiDict[oui], ouiDict.count)
+
+        // Use serial queue for thread-safe access
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            let vendor = self.ouiDict[oui]
+            let totalCount = self.ouiDict.count
+
+            print("DEBUG: OUI lookup - MAC: '\(mac)' -> OUI: '\(oui)' -> Vendor: '\(vendor ?? "NOT FOUND")' (Total OUIs loaded: \(totalCount))")
+            completion(vendor)
         }
+    }
+
+    /// Synchronous version for backward compatibility (use with caution)
+    /// - Parameter mac: MAC address string
+    /// - Returns: Vendor name if found, nil otherwise
+    func getVendorSync(for mac: String) -> String? {
+        // OUI is first 6 characters of MAC with colons removed, then uppercase
+        let oui = mac.replacingOccurrences(of: ":", with: "").prefix(6).uppercased()
+
+        var vendor: String?
+        var totalCount: Int = 0
+
+        // Use serial queue for thread-safe access
+        queue.sync {
+            vendor = ouiDict[oui]
+            totalCount = ouiDict.count
+        }
+
         print("DEBUG: OUI lookup - MAC: '\(mac)' -> OUI: '\(oui)' -> Vendor: '\(vendor ?? "NOT FOUND")' (Total OUIs loaded: \(totalCount))")
         return vendor
     }
 
     /// Check if the OUI database has been loaded
     var isLoaded: Bool {
-        queue.sync { () -> Bool in
-            return !ouiDict.isEmpty
+        var result = false
+        queue.sync {
+            result = !ouiDict.isEmpty
         }
+        return result
     }
 
     /// Get the number of OUI entries loaded
     var count: Int {
-        queue.sync { () -> Int in
-            return ouiDict.count
+        var result = 0
+        queue.sync {
+            result = ouiDict.count
         }
+        return result
     }
 }

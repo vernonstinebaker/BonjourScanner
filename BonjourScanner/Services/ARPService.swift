@@ -1,4 +1,4 @@
-// NetworkScanner.swift
+// ARPService.swift
 // Handles ARP scanning, MAC address lookup, and network operations
 
 import Foundation
@@ -15,7 +15,8 @@ protocol IPAddressResolver {
 /// Protocol for MAC address operations
 protocol MACAddressResolver {
     func getMAC(for ip: String) throws -> String?
-    func getVendor(from mac: String) throws -> String?
+    func getVendor(from mac: String, completion: @Sendable @escaping (String?) -> Void)
+    func getVendorSync(from mac: String) throws -> String? // For backward compatibility
 }
 
 /// Protocol for device discovery
@@ -24,10 +25,10 @@ protocol DeviceDiscoverer {
 }
 
 /// Combined protocol for full network scanning
-protocol NetworkScannerProtocol: IPAddressResolver, MACAddressResolver, DeviceDiscoverer {}
+protocol ARPServiceProtocol: IPAddressResolver, MACAddressResolver, DeviceDiscoverer {}
 
 /// Handles network scanning operations including ARP, MAC lookup, and subnet discovery
-public class NetworkScanner: NetworkScannerProtocol {
+public class ARPService: ARPServiceProtocol {
     private let ouiLoader = OUILoader()
 
     // Performance optimization: cache for expensive operations
@@ -283,7 +284,7 @@ public class NetworkScanner: NetworkScannerProtocol {
         }
 
         // Try to get vendor, but don't fail if lookup fails
-        let vendor = try? getVendor(from: mac)
+        let vendor = try? getVendorSync(from: mac)
         return (mac: mac, vendor: vendor)
     }
 
@@ -437,9 +438,14 @@ public class NetworkScanner: NetworkScannerProtocol {
 
 
 
-    /// Gets vendor information for a MAC address using OUI lookup
-    public func getVendor(from mac: String) throws -> String? {
-        let vendor = ouiLoader.getVendor(for: mac)
+    /// Gets vendor information for a MAC address using OUI lookup (async)
+    public func getVendor(from mac: String, completion: @Sendable @escaping (String?) -> Void) {
+        ouiLoader.getVendor(for: mac, completion: completion)
+    }
+
+    /// Gets vendor information for a MAC address using OUI lookup (sync - use with caution)
+    public func getVendorSync(from mac: String) throws -> String? {
+        let vendor = ouiLoader.getVendorSync(for: mac)
         if vendor == nil {
             throw BonjourScannerError.vendorLookupFailed(mac: mac)
         }

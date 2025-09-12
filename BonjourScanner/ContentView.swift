@@ -1,12 +1,14 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var scanner = BonjourScanner()
+    @EnvironmentObject private var appCoordinator: AppCoordinator
     @StateObject private var devicesViewModel: DevicesViewModel
-    @StateObject private var networkInfo = NetworkInfoService() // added network info provider
     @State private var selectedDeviceKey: String? = nil
     @State private var isSearchPresented = false
     @State private var showErrorAlert = false
+    @State private var searchText = ""
+    @State private var selectedDeviceType: String? = nil
+    @State private var selectedVendor: String? = nil
 
     private let accentGreen = Color(red: 0/255, green: 235/255, blue: 150/255)
     private let cardBackground = Color(red: 28/255, green: 33/255, blue: 51/255).opacity(0.62)
@@ -16,17 +18,20 @@ struct ContentView: View {
     )
 
     init() {
-        let scanner = BonjourScanner()
-        self._scanner = StateObject(wrappedValue: scanner)
-        self._devicesViewModel = StateObject(wrappedValue: DevicesViewModel(scanner: scanner))
-        scanner.enableOfflineMode()
+        // Create devices view model with appCoordinator's deviceStore
+        // Note: This will be replaced when the environment object is available
+        let tempLogger = LoggingService.Logger(maxSize: 400)
+        let tempLoggingCoordinator = LoggingCoordinator(logger: tempLogger) { _ in }
+        let tempDeviceStore = DeviceStore(repository: DeviceRepository.Repository(), loggingCoordinator: tempLoggingCoordinator)
+        let tempViewModel = DevicesViewModel(deviceStore: tempDeviceStore)
+        self._devicesViewModel = StateObject(wrappedValue: tempViewModel)
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             backgroundGradient.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 18) {
-                if scanner.currentError != nil {
+                if appCoordinator.currentError != nil {
                     errorBanner
                 }
                 header
@@ -51,17 +56,17 @@ struct ContentView: View {
                                      .foregroundStyle(.secondary)
                                      .padding(.top, 40)
                              }
-                          } else {
-                              ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
-                                  if let device = devicesViewModel.filteredDevices[key] {
-                                      DeviceCardView(scanner: scanner, device: device, accentGreen: accentGreen, cardBackground: cardBackground)
-                                          .padding(.horizontal)
-                                          .onTapGesture { selectedDeviceKey = key }
-                                  }
-                              }
-                          }
-                        Color.clear.frame(height: 140)
-                    }.padding(.top, 6)
+                            } else {
+                                ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
+                                    if let device = devicesViewModel.filteredDevices[key] {
+                                         DeviceCardView(device: device, accentGreen: accentGreen, cardBackground: cardBackground)
+                                            .padding(.horizontal)
+                                            .onTapGesture { selectedDeviceKey = key }
+                                    }
+                                }
+                               Color.clear.frame(height: 140)
+                           }
+                       }.padding(.top, 6)
                 }
             }.padding(.horizontal, 6)
             VStack(spacing: 0) {
@@ -72,9 +77,9 @@ struct ContentView: View {
         .sheet(isPresented: Binding(get: { selectedDeviceKey != nil }, set: { if !$0 { selectedDeviceKey = nil } })) {
             if let key = selectedDeviceKey {
                 // Try filtered devices first (for search results), then fall back to all devices
-                let device = devicesViewModel.filteredDevices[key] ?? scanner.devices[key]
+                let device = devicesViewModel.filteredDevices[key] ?? appCoordinator.deviceStore.devices[key]
                 if let device = device {
-                    DeviceDetailView(scanner: scanner, deviceKey: key, device: device, dismissAction: { selectedDeviceKey = nil })
+                    DeviceDetailView(deviceStore: appCoordinator.deviceStore, deviceKey: key, device: device, dismissAction: { selectedDeviceKey = nil })
                 } else { Text("Device not found") }
             } else { Text("Device not found") }
         }
@@ -82,16 +87,25 @@ struct ContentView: View {
         .alert(isPresented: $showErrorAlert) {
             Alert(
                 title: Text("Network Error"),
-                message: Text(scanner.currentError?.errorDescription ?? "An unknown error occurred"),
+                message: Text(appCoordinator.currentError?.errorDescription ?? "An unknown error occurred"),
                 primaryButton: .default(Text("Retry")) {
                     retryLastOperation()
                 },
                 secondaryButton: .cancel {
-                    scanner.currentError = nil
+                    appCoordinator.currentError = nil
                 }
-            )
+             )
         }
-        .onAppear { scanner.startBrowsing() }
+        .onAppear {
+            // Update devices view model with the correct device store from environment
+            devicesViewModel.updateDeviceStore(appCoordinator.deviceStore)
+
+            // Sync local state with devicesViewModel
+            searchText = devicesViewModel.searchText
+            selectedDeviceType = devicesViewModel.selectedDeviceType
+            selectedVendor = devicesViewModel.selectedVendor
+        }
+
     }
 
     private var errorBanner: some View {
@@ -107,7 +121,7 @@ struct ContentView: View {
                         .foregroundColor(.white)
                         .fontWeight(.semibold)
 
-                    if let error = scanner.currentError {
+                    if let error = appCoordinator.currentError {
                         Text(error.errorDescription ?? "Unknown error")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.8))
@@ -139,9 +153,9 @@ struct ContentView: View {
     }
 
     private func retryLastOperation() {
-        // For now, just refresh the scanner
-        scanner.refresh()
-        scanner.currentError = nil
+        // For now, just restart the discovery pipeline
+        appCoordinator.refresh()
+        appCoordinator.currentError = nil
     }
 
     private var header: some View {
@@ -150,70 +164,84 @@ struct ContentView: View {
                 Text("Network Scanner")
                     .font(.system(size: 44, weight: .bold))
                     .foregroundColor(.white)
-                   HStack(spacing: 18) {
-                       HStack(spacing: 10) {
-                           Image(systemName: "waveform.path.ecg").foregroundColor(accentGreen)
-                           Text(networkInfo.primaryIPAddress)
-                               .foregroundColor(.gray)
-                               .font(.subheadline)
-                               .monospacedDigit()
-                       }
-                       // Offline mode indicator
-                       if devicesViewModel.isOfflineMode {
-                           HStack(spacing: 6) {
-                               Image(systemName: "icloud.and.arrow.down")
-                                   .foregroundColor(.orange)
-                               Text("Offline")
-                                   .foregroundColor(.orange)
-                                   .font(.caption)
-                           }
-                       }
-                       // iCloud sync status
-                       if devicesViewModel.iCloudAvailable {
-                           HStack(spacing: 6) {
-                               Image(systemName: "icloud")
-                                   .foregroundColor(accentGreen)
-                               if let lastSync = devicesViewModel.lastSyncDate {
-                                   Text("Synced \(lastSync.formatted(.relative(presentation: .named)))")
-                                       .foregroundColor(.gray)
-                                       .font(.caption)
-                               }
-                           }
+                     // COMMENTED OUT: Network info display disabled for performance
+                     /*
+                     HStack(spacing: 18) {
+                         HStack(spacing: 10) {
+                             Image(systemName: "waveform.path.ecg").foregroundColor(accentGreen)
+                             Text(networkInfo.primaryIPAddress)
+                                 .foregroundColor(.gray)
+                                 .font(.subheadline)
+                                 .monospacedDigit()
+                         }
+                     }
+                     */
+
+                     // Status indicators
+                     VStack(alignment: .leading, spacing: 6) {
+                         // Offline mode indicator
+                         if devicesViewModel.isOfflineMode {
+                             HStack(spacing: 6) {
+                                 Image(systemName: "icloud.and.arrow.down")
+                                     .foregroundColor(.orange)
+                                 Text("Offline")
+                                     .foregroundColor(.orange)
+                                     .font(.caption)
+                             }
+                         }
+                         // iCloud sync status
+                         if devicesViewModel.iCloudAvailable {
+                             HStack(spacing: 6) {
+                                 Image(systemName: "icloud")
+                                     .foregroundColor(accentGreen)
+                                 if let lastSync = devicesViewModel.lastSyncDate {
+                                     Text("Synced \(lastSync.formatted(.relative(presentation: .named)))")
+                                         .foregroundColor(.gray)
+                                         .font(.caption)
+        }
+    }
+                      }
+
+                     // Control buttons row
+                     HStack(spacing: 12) {
+                         Button(action: {
+                             appCoordinator.togglePauseResume()
+                         }) {
+                             Label(appCoordinator.isPaused ? "Resume" : "Pause", systemImage: appCoordinator.isPaused ? "play.fill" : "pause.fill")
+                                 .font(.caption.weight(.semibold))
+                                 .padding(.horizontal, 12).padding(.vertical, 6)
+                                 .background(Color.white.opacity(0.08))
+                                 .foregroundColor(accentGreen)
+                                 .clipShape(Capsule())
+                         }
+                         .buttonStyle(.plain)
+                         Button(action: {
+                             appCoordinator.refresh()
+                         }) {
+                             Label("Refresh", systemImage: "arrow.clockwise")
+                                 .font(.caption.weight(.semibold))
+                                 .padding(.horizontal, 12).padding(.vertical, 6)
+                                 .background(Color.white.opacity(0.08))
+                                 .foregroundColor(accentGreen)
+                                 .clipShape(Capsule())
+                         }
+                         .buttonStyle(.plain)
                        }
                    }
-                // Control buttons row
-                HStack(spacing: 12) {
-                      Button(action: { scanner.isPaused ? scanner.resume() : scanner.pause() }) {
-                          Label(scanner.isPaused ? "Resume" : "Pause", systemImage: scanner.isPaused ? "play.fill" : "pause.fill")
-                              .font(.caption.weight(.semibold))
-                              .padding(.horizontal, 12).padding(.vertical, 6)
-                              .background(Color.white.opacity(0.08))
-                              .foregroundColor(accentGreen)
-                              .clipShape(Capsule())
-                      }
-                      .buttonStyle(.plain)
-                      Button(action: { scanner.refresh() }) {
-                          Label("Refresh", systemImage: "arrow.clockwise")
-                              .font(.caption.weight(.semibold))
-                              .padding(.horizontal, 12).padding(.vertical, 6)
-                              .background(Color.white.opacity(0.08))
-                              .foregroundColor(accentGreen)
-                              .clipShape(Capsule())
-                      }
-                      .buttonStyle(.plain)
+             }
+             Spacer()
+             VStack(spacing: 14) {
+                 Button { isSearchPresented = true } label: {
+                     Image(systemName: "magnifyingglass")
+                         .resizable().scaledToFit().frame(width: 16, height: 16)
+                         .foregroundColor(accentGreen)
                  }
-            }
-            Spacer()
-            VStack(spacing: 14) {
-                Button { isSearchPresented = true } label: {
-                    Image(systemName: "magnifyingglass")
-                        .resizable().scaledToFit().frame(width: 16, height: 16)
-                        .foregroundColor(accentGreen)
-                }
-            }
-            .padding(.top, 6)
-        }.padding(.horizontal).padding(.top, 22)
-    }
+             }
+             .padding(.top, 6)
+         }
+         .padding(.horizontal)
+         .padding(.top, 22)
+     }
 
     private var bottomStats: some View {
         VStack(spacing: 0) {
@@ -241,7 +269,10 @@ struct ContentView: View {
             VStack(spacing: 12) {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundColor(.gray)
-                    TextField("Search devices, IPs, MAC, services...", text: $devicesViewModel.searchText)
+                    TextField("Search devices, IPs, MAC, services...", text: $searchText)
+                        .onChange(of: searchText) { newValue in
+                            devicesViewModel.searchText = newValue
+                        }
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         .disableAutocorrection(true)
@@ -259,11 +290,12 @@ struct ContentView: View {
                             Menu {
                                 ForEach(devicesViewModel.availableDeviceTypes, id: \.self) { type in
                                     Button(type) {
-                                        devicesViewModel.selectedDeviceType = devicesViewModel.selectedDeviceType == type ? nil : type
+                                        selectedDeviceType = selectedDeviceType == type ? nil : type
+                                        devicesViewModel.selectedDeviceType = selectedDeviceType
                                     }
                                 }
                             } label: {
-                                Label(devicesViewModel.selectedDeviceType ?? "Device Type", systemImage: "desktopcomputer")
+                                Label(selectedDeviceType ?? "Device Type", systemImage: "desktopcomputer")
                                     .font(.caption)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
@@ -276,11 +308,12 @@ struct ContentView: View {
                             Menu {
                                 ForEach(devicesViewModel.availableVendors, id: \.self) { vendor in
                                     Button(vendor) {
-                                        devicesViewModel.selectedVendor = devicesViewModel.selectedVendor == vendor ? nil : vendor
+                                        selectedVendor = selectedVendor == vendor ? nil : vendor
+                                        devicesViewModel.selectedVendor = selectedVendor
                                     }
                                 }
                             } label: {
-                                Label(devicesViewModel.selectedVendor ?? "Vendor", systemImage: "building.2")
+                                Label(selectedVendor ?? "Vendor", systemImage: "building.2")
                                     .font(.caption)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
@@ -289,8 +322,10 @@ struct ContentView: View {
                             }
                         }
 
-                        if devicesViewModel.selectedDeviceType != nil || devicesViewModel.selectedVendor != nil {
+                        if selectedDeviceType != nil || selectedVendor != nil {
                             Button("Clear All") {
+                                selectedDeviceType = nil
+                                selectedVendor = nil
                                 devicesViewModel.clearFilters()
                             }
                             .padding(.horizontal, 12)
@@ -336,13 +371,11 @@ struct ContentView: View {
 
 // MARK: - Device Card
 fileprivate struct DeviceCardView: View {
-    let scanner: BonjourScanner
     let device: Device
     let accentGreen: Color
     let cardBackground: Color
 
-    init(scanner: BonjourScanner, device: Device, accentGreen: Color, cardBackground: Color) {
-        self.scanner = scanner
+    init(device: Device, accentGreen: Color, cardBackground: Color) {
         self.device = device
         self.accentGreen = accentGreen
         self.cardBackground = cardBackground
@@ -475,20 +508,20 @@ fileprivate struct DeviceCardView: View {
 
 // MARK: - Detail View
 fileprivate struct DeviceDetailView: View {
-    let scanner: BonjourScanner
+    let deviceStore: DeviceStore
     let deviceKey: String
     let dismissAction: () -> Void
     @StateObject private var viewModel: DeviceDetailViewModel
 
-    init(scanner: BonjourScanner, deviceKey: String, device: Device, dismissAction: @escaping () -> Void) {
-        self.scanner = scanner
+    init(deviceStore: DeviceStore, deviceKey: String, device: Device, dismissAction: @escaping () -> Void) {
+        self.deviceStore = deviceStore
         self.deviceKey = deviceKey
         self.dismissAction = dismissAction
-        self._viewModel = StateObject(wrappedValue: DeviceDetailViewModel(scanner: scanner, deviceKey: deviceKey, initialDevice: device))
+        self._viewModel = StateObject(wrappedValue: DeviceDetailViewModel(deviceStore: deviceStore, deviceKey: deviceKey, initialDevice: device))
     }
 
     private var currentDevice: Device? {
-        scanner.devices[deviceKey]
+        deviceStore.devices[deviceKey]
     }
 
     var body: some View {

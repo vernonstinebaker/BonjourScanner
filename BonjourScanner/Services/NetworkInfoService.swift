@@ -41,19 +41,77 @@ final class NetworkInfoService: ObservableObject {
     private let cacheValidityDuration: TimeInterval = 30 // 30 seconds
 
     init(refreshInterval: TimeInterval = 15) {
-        Task { @MainActor in self.update() }
-        monitor = NWPathMonitor()
-        monitor?.pathUpdateHandler = { [weak self] _ in
-            Task { @MainActor in self?.update() }
+        // COMMENTED OUT: Continuous network monitoring disabled for performance
+        // Task { @MainActor in self.update() }
+        // monitor = NWPathMonitor()
+        // monitor?.pathUpdateHandler = { [weak self] _ in
+        //     Task { @MainActor in self?.update() }
+        // }
+        // monitor?.start(queue: queue)
+        // ticker = Timer.publish(every: refreshInterval, on: .main, in: .common)
+        //     .autoconnect()
+        //     .sink { [weak self] _ in
+        //         Task { @MainActor in self?.update() }
+        //     }
+
+        // Just get the IP address once for KV store functionality
+        Task { @MainActor in
+            await self.getPrimaryIPAddressOnce()
         }
-        monitor?.start(queue: queue)
-        ticker = Timer.publish(every: refreshInterval, on: .main, in: .common)
-            .autoconnect()
-            .sink { [weak self] _ in
-                Task { @MainActor in self?.update() }
-            }
     }
 
+    /// Gets the primary IP address once for KV store network detection
+    private func getPrimaryIPAddressOnce() async {
+        // Simple IP detection without continuous monitoring
+        var ifaddr: UnsafeMutablePointer<ifaddrs>? = nil
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else {
+            primaryIPAddress = "—"
+            return
+        }
+        defer { freeifaddrs(ifaddr) }
+
+        var candidates: [(ip: String, name: String, isEnInterface: Bool, isLinkLocal: Bool)] = []
+
+        for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let ifa = ptr.pointee
+            let flags = Int32(ifa.ifa_flags)
+            guard (flags & IFF_UP) == IFF_UP else { continue }
+            guard (flags & IFF_LOOPBACK) != IFF_LOOPBACK else { continue }
+            guard ifa.ifa_addr.pointee.sa_family == sa_family_t(AF_INET) else { continue }
+
+            var addr = ifa.ifa_addr.pointee
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            let r = getnameinfo(&addr, socklen_t(addr.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
+            guard r == 0, let ip = String(validating: host, as: UTF8.self) else { continue }
+
+            let name = String(cString: ifa.ifa_name)
+            let isEnInterface = name.hasPrefix("en")
+            let isLinkLocal = ip.hasPrefix("169.254.") // Link-local/APIPA addresses
+
+            candidates.append((ip: ip, name: name, isEnInterface: isEnInterface, isLinkLocal: isLinkLocal))
+        }
+
+        // Prioritize: non-link-local en interfaces > non-link-local interfaces > link-local en interfaces > link-local interfaces
+        let prioritized = candidates.sorted { (a, b) -> Bool in
+            if a.isLinkLocal != b.isLinkLocal {
+                return !a.isLinkLocal // Prefer non-link-local
+            }
+            if a.isEnInterface != b.isEnInterface {
+                return a.isEnInterface // Prefer en interfaces
+            }
+            return false // Keep original order for same priority
+        }
+
+        if let best = prioritized.first {
+            primaryIPAddress = best.ip
+            print("DEBUG: Primary IP detected (one-time): \(best.ip)")
+        } else {
+            primaryIPAddress = "—"
+            print("DEBUG: No primary IP detected")
+        }
+    }
+
+    // COMMENTED OUT: Continuous network monitoring disabled for performance
     private func update() {
         let now = Date()
         let timeSinceLastUpdate = now.timeIntervalSince(lastUpdateTime)

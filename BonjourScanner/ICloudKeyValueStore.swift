@@ -54,6 +54,18 @@ class ICloudKeyValueStore {
         }
     }
 
+    /// Checks if device data exists in iCloud without loading it
+    func devicesExist() -> Bool {
+        return store.object(forKey: devicesKey) != nil
+    }
+
+    /// Clears all device data from iCloud KV store
+    func clearDevices() {
+        store.removeObject(forKey: devicesKey)
+        store.removeObject(forKey: lastSyncKey)
+        store.synchronize()
+    }
+
     /// Gets the last sync timestamp
     var lastSyncDate: Date? {
         store.object(forKey: lastSyncKey) as? Date

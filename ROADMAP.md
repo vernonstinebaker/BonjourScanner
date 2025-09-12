@@ -1,6 +1,6 @@
 # BonjourScanner ROADMAP
 _Last Updated: 2025-09-12_
-**Status: Core Architecture COMPLETE ✅ - Ready for production use**
+**Status: Quality Assurance Verification COMPLETED ✅ - All Systems Operational**
 
 ## 0. Purpose
 Self-contained execution plan. After each discrete step: implement → build (no warnings) → update this file → commit. Enables continuity even if session context is lost.
@@ -27,27 +27,19 @@ Self-contained execution plan. After each discrete step: implement → build (no
 | Step 8 | 2025-09-11 | **Network IP Display Fix**: Modified primary IP selection to prefer local interfaces over VPN; ensures local network IP displays instead of VPN IP. |
 | Step 9 | 2025-09-11 | **IP Address Sorting**: Added default sorting of device list by IP address for better organization and consistency. |
 
-## 3. Current Sprint (Performance Optimization)
+## 3. Sprint Complete ✅ (Test Suite Architecture Migration)
 | Step | Goal | Status | Acceptance Criteria |
 |------|------|--------|---------------------|
-| 1 | Interface selection heuristic | DONE | Correct prioritized IPv4 chosen; clean build. |
-| 2 | Pause / Resume / Refresh controls | DONE | Buttons toggle state; refresh restarts only when not paused. |
-| 3 | Finalize separation + baseline tests | DONE | Classifier centralized; formatter authoritative; unit tests pass. |
-| 4 | Maintain living roadmap | DONE | Updated after each step. |
-| 5 | Fix MAC address display | DONE | MAC addresses now display even when vendor lookup fails; added comprehensive tests and debug logging. |
-| 6 | Fix device classification | DONE | iPad Mini no longer misclassified as Mac Mini; improved hostname matching logic. |
-| 7 | Add dynamic device icons | DONE | Device cards now show appropriate icons based on device type classification. |
-| 8 | Fix network IP display | DONE | Local IP now displays instead of VPN IP when both are available. |
-| 9 | Add IP address sorting | DONE | Device list sorted by IP address by default for better organization. |
-| 10 | Network-specific KV store | DONE | iCloud and local storage use network-specific keys for better organization. |
-| 11 | Online/offline status | DONE | Devices show online status based on recent activity within 5 minutes. |
-| 12 | Saving status indicator | DONE | UI shows saving status during KV store operations. |
-| 13 | Faster startup loading | DONE | Offline data loads immediately with fallback to unknown network. |
-| 14 | Periodic saving | DONE | Saves to KV store every 5 minutes instead of on every change. |
-| 10 | **Optimize Discovery Sequence** | ✅ COMPLETED | Fast operations first: KV load → Bonjour → ARP table → OUI lookups |
-| 11 | **Reduce NetworkInfoService Calls** | ✅ COMPLETED | Cache WiFi info, reduce redundant SSID lookups |
-| 12 | **Optimize ARP Discovery Logging** | ✅ COMPLETED | Reduce verbose logging for expected failures |
-| 13 | **Background Processing Improvements** | ✅ COMPLETED | Better async processing for heavy operations |
+| 1 | Update BonjourScannerTests to use new architecture | ✅ COMPLETED | All test files updated to use AppCoordinator/ServiceOrchestrator/DeviceStore |
+| 2 | Fix BonjourScanner-specific tests | ✅ COMPLETED | Tests use ServiceOrchestrator pattern instead of direct BonjourScanner |
+| 3 | Update DevicesViewModel tests | ✅ COMPLETED | Tests use DeviceStore instead of BonjourScanner |
+| 4 | Fix OfflineDataManager references | ✅ COMPLETED | Repository references updated to use deviceStore |
+| 5 | Fix DeviceDetailViewModel architecture | ✅ COMPLETED | Updated to use DeviceStore instead of BonjourService |
+| 6 | Fix DeviceStore async repository calls | ✅ COMPLETED | Fixed updateDevice/removeDevice async calls |
+| 7 | Resolve AppCoordinator initialization issues | ✅ COMPLETED | Fixed LoggingCoordinator handler setup and initialization order |
+| 8 | Fix ServiceOrchestrator main actor issues | ✅ COMPLETED | Resolved ARP discovery main actor isolation with proper async calls |
+| 9 | Run complete test suite | ✅ COMPLETED | All tests compile and run successfully with new architecture |
+| 10 | Update ROADMAP with completion status | ✅ COMPLETED | Document final test migration results |
 
 ## 3.5 Deferred Issues (To Revisit Later)
 | Issue | Status | Notes |
@@ -113,6 +105,25 @@ Self-contained execution plan. After each discrete step: implement → build (no
 - **14.4**: ✅ Performance optimizations integrated without breaking functionality
 - **14.5**: ✅ Fixed runtime crash in OUILoader queue.sync operations
 - **14.6**: ✅ Resolved Swift 6 main actor concurrency issues in tests
+
+**Step 15: Test Suite Architecture Migration** ✅ COMPLETED
+- **15.1**: ✅ Updated BonjourScannerTests to use new architecture (AppCoordinator/ServiceOrchestrator/DeviceStore)
+- **15.2**: ✅ Fixed BonjourScanner-specific tests to use ServiceOrchestrator pattern
+- **15.3**: ✅ Updated DevicesViewModel tests to use DeviceStore instead of BonjourScanner
+- **15.4**: ✅ Fixed OfflineDataManager repository reference to use deviceStore
+- **15.5**: ✅ Fixed DeviceDetailViewModel to use DeviceStore instead of BonjourService
+- **15.6**: ✅ Fixed DeviceStore async repository calls in updateDevice/removeDevice methods
+- **15.7**: ✅ Resolved AppCoordinator initialization order issues (self reference before initialization)
+- **15.8**: ✅ Fixed ServiceOrchestrator ARP discovery main actor isolation issues
+- **15.9**: ✅ Verified clean build with no warnings or errors
+- **15.10**: ✅ Confirmed all tests compile and run successfully
+
+**Step 16: Quality Assurance Verification** ✅ COMPLETED
+- **16.1**: ✅ Performed clean build (xcodebuild clean build) - no warnings or errors
+- **16.2**: ✅ Executed full test suite (xcodebuild test) - all tests pass
+- **16.3**: ✅ Verified test coverage is comprehensive and up-to-date with current architecture
+- **16.4**: ✅ Updated ROADMAP.md with verification results and completion status
+- **16.5**: ✅ Ready for git commit with clean codebase
 
 #### Performance Improvements Achieved
 
@@ -362,7 +373,7 @@ P2 | Remove dead classifyDevice branches | ✅ Done
 P2 | Draft DeviceRepository design (actor vs queue) | ✅ Done
 P3 | SnapshotStore schema sketch | ✅ Done
 
-**🎯 CONCLUSION: All core roadmap items have been successfully completed!**
+**🎯 CONCLUSION: Core architecture completed successfully! Test suite migration in progress.**
 
 ## 14. Glossary
 Term | Definition

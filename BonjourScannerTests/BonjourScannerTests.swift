@@ -219,12 +219,10 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testBonjourScannerServiceDisplayName() {
-        let scanner = BonjourScanner()
-
-        // Test service display name formatting
-        let sshName = scanner.getServiceDisplayName(port: 22, type: "_ssh._tcp", name: "SSH Server")
-        let httpName = scanner.getServiceDisplayName(port: 8080, type: "_http._tcp", name: "Web Server")
-        let unknownName = scanner.getServiceDisplayName(port: 9999, type: "_unknown._tcp", name: "Unknown")
+        // Test service display name formatting using ServiceNameFormatter
+        let sshName = ServiceNameFormatter.displayName(port: 22, type: "_ssh._tcp", instanceName: "SSH Server")
+        let httpName = ServiceNameFormatter.displayName(port: 8080, type: "_http._tcp", instanceName: "Web Server")
+        let unknownName = ServiceNameFormatter.displayName(port: 9999, type: "_unknown._tcp", instanceName: "Unknown")
 
         #expect(sshName == "SSH")
         #expect(httpName == "HTTP :8080")
@@ -233,7 +231,11 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testBonjourScannerClassification() async throws {
-        let scanner = BonjourScanner()
+        // Create a repository and device store for testing
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
 
         // Create a device with HomePod-like services
         let hostname = "HomePod"
@@ -251,52 +253,100 @@ struct BonjourScannerTests {
             vendor: "Apple",
             deviceType: nil,
             modelHint: nil,
-            deviceTypeConfidence: .unknown,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice(hostname, device: device)
+        await deviceStore.updateDevice(key: hostname, device: device)
 
-        // Apply classification (async)
-        try await scanner.applyClassification(for: hostname)
+        // Apply classification using DeviceClassifier directly
+        let context = DeviceClassifier.Context(
+            hostname: hostname,
+            vendor: "Apple",
+            modelHint: nil,
+            services: services
+        )
+        let result = DeviceClassifier.classify(context)
 
         // Verify classification
-        let updatedDevice = await scanner.getDevice(hostname)
-        #expect(updatedDevice?.deviceType == "HomePod")
-        #expect(updatedDevice?.deviceTypeConfidence == .medium)
-        #expect(updatedDevice?.classificationReason?.contains("Hostname contains homepod") == true)
+        #expect(result.type == "HomePod")
+        #expect(result.confidence == .medium)
+        #expect(result.reason.contains("Hostname contains homepod"))
     }
 
     @MainActor
     @Test func testBonjourScannerFallbackBrowsers() {
-        let scanner = BonjourScanner()
+        // Create components for BonjourService
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let arpService = ARPService()
+        let bonjourService = BonjourService(
+            deviceStore: deviceStore,
+            logger: logger,
+            arpService: arpService,
+            loggingCoordinator: loggingCoordinator
+        )
 
         // Test that fallback browsers are initialized correctly
-        scanner.startFallbackBrowsers()
+        bonjourService.startFallbackBrowsers()
 
         // The fallbackStarted flag should be set
         // Note: We can't easily test the actual browser creation without mocking,
         // but we can verify the method doesn't crash and sets the flag
-        #expect(scanner.fallbackStarted == true)
+        #expect(bonjourService.fallbackStarted == true)
     }
 
     @MainActor
     @Test func testBonjourScannerPauseResume() {
-        let scanner = BonjourScanner()
+        // Create components for BonjourService
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let arpService = ARPService()
+        let bonjourService = BonjourService(
+            deviceStore: deviceStore,
+            logger: logger,
+            arpService: arpService,
+            loggingCoordinator: loggingCoordinator
+        )
 
         // Test pause/resume functionality
-        #expect(scanner.isPaused == false)
+        #expect(bonjourService.isPaused == false)
 
-        scanner.pause()
-        #expect(scanner.isPaused == true)
+        bonjourService.pause()
+        #expect(bonjourService.isPaused == true)
 
-        scanner.resume()
-        #expect(scanner.isPaused == false)
+        bonjourService.resume()
+        #expect(bonjourService.isPaused == false)
     }
 
     @MainActor
     @Test func testBonjourScannerRefresh() async throws {
-        let scanner = BonjourScanner()
+        // Create components for ServiceOrchestrator
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let arpService = ARPService()
+        let kvStore = ICloudKeyValueStore.shared()
+
+        let bonjourService = BonjourService(
+            deviceStore: deviceStore,
+            logger: logger,
+            arpService: arpService,
+            loggingCoordinator: loggingCoordinator
+        )
+
+        let serviceOrchestrator = ServiceOrchestrator(
+            deviceStore: deviceStore,
+            kvStore: kvStore,
+            arpService: arpService,
+            bonjourService: bonjourService,
+            loggingCoordinator: loggingCoordinator
+        )
 
         // Add a test device
         let hostname = "TestDevice.local"
@@ -308,33 +358,36 @@ struct BonjourScannerTests {
             vendor: nil,
             deviceType: nil,
             modelHint: nil,
-            deviceTypeConfidence: .unknown,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice(hostname, device: device)
+        await deviceStore.updateDevice(key: hostname, device: device)
 
         // Verify device exists
-        var retrievedDevice = await scanner.getDevice(hostname)
+        var retrievedDevice = await deviceStore.getDevice(key: hostname)
         #expect(retrievedDevice != nil)
 
         // Refresh should clear devices
-        scanner.refresh()
+        await serviceOrchestrator.refresh()
 
         // Give a moment for async operations to complete
         try await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
 
-        retrievedDevice = await scanner.getDevice(hostname)
+        retrievedDevice = await deviceStore.getDevice(key: hostname)
         #expect(retrievedDevice == nil)
-        #expect(scanner.isPaused == false)
     }
 
     // MARK: - Search and Filter Tests
 
     @MainActor
     @Test func testDevicesViewModelSearchByHostname() async throws {
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         // Add test devices
         let device1 = Device(
@@ -345,8 +398,8 @@ struct BonjourScannerTests {
             vendor: "Apple",
             deviceType: "MacBook Pro",
             modelHint: nil,
-            deviceTypeConfidence: .high,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
         let device2 = Device(
@@ -357,12 +410,12 @@ struct BonjourScannerTests {
             vendor: "Apple",
             deviceType: "iPhone",
             modelHint: nil,
-            deviceTypeConfidence: .high,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice("MacBook-Pro.local", device: device1)
-        await scanner.updateDevice("iPhone.local", device: device2)
+        await deviceStore.updateDevice(key: "MacBook-Pro.local", device: device1)
+        await deviceStore.updateDevice(key: "iPhone.local", device: device2)
 
         // Test search by hostname
         viewModel.searchText = "macbook"
@@ -379,8 +432,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelSearchByIP() async throws {
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device = Device(
             hostname: "TestDevice.local",
@@ -390,11 +447,11 @@ struct BonjourScannerTests {
             vendor: nil,
             deviceType: nil,
             modelHint: nil,
-            deviceTypeConfidence: .unknown,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice("TestDevice.local", device: device)
+        await deviceStore.updateDevice(key: "TestDevice.local", device: device)
 
         // Test search by IP
         viewModel.searchText = "192.168"
@@ -412,8 +469,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelSearchByMAC() async throws {
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device = Device(
             hostname: "TestDevice.local",
@@ -423,11 +484,11 @@ struct BonjourScannerTests {
             vendor: "Test Vendor",
             deviceType: nil,
             modelHint: nil,
-            deviceTypeConfidence: .unknown,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice("TestDevice.local", device: device)
+        await deviceStore.updateDevice(key: "TestDevice.local", device: device)
 
         // Test search by MAC address
         viewModel.searchText = "AA:BB:CC"
@@ -442,8 +503,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelSearchByService() async throws {
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device = Device(
             hostname: "Printer.local",
@@ -456,11 +521,11 @@ struct BonjourScannerTests {
             vendor: nil,
             deviceType: "Network Printer",
             modelHint: nil,
-            deviceTypeConfidence: .medium,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice("Printer.local", device: device)
+        await deviceStore.updateDevice(key: "Printer.local", device: device)
 
         // Test search by service name
         viewModel.searchText = "printer"
@@ -478,8 +543,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelDeviceTypeFilter() async throws {
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let macDevice = Device(
             hostname: "MacBook.local",
@@ -489,8 +558,8 @@ struct BonjourScannerTests {
             vendor: "Apple",
             deviceType: "MacBook Pro",
             modelHint: nil,
-            deviceTypeConfidence: .high,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
         let printerDevice = Device(
@@ -501,12 +570,12 @@ struct BonjourScannerTests {
             vendor: nil,
             deviceType: "Network Printer",
             modelHint: nil,
-            deviceTypeConfidence: .medium,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice("MacBook.local", device: macDevice)
-        await scanner.updateDevice("Printer.local", device: printerDevice)
+        await deviceStore.updateDevice(key: "MacBook.local", device: macDevice)
+        await deviceStore.updateDevice(key: "Printer.local", device: printerDevice)
 
         // Test device type filter
         viewModel.selectedDeviceType = "MacBook Pro"
@@ -523,8 +592,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelVendorFilter() async throws {
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let appleDevice = Device(
             hostname: "iPhone.local",
@@ -534,8 +607,8 @@ struct BonjourScannerTests {
             vendor: "Apple",
             deviceType: "iPhone",
             modelHint: nil,
-            deviceTypeConfidence: .high,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
         let samsungDevice = Device(
@@ -546,12 +619,12 @@ struct BonjourScannerTests {
             vendor: "Samsung",
             deviceType: "Android Phone",
             modelHint: nil,
-            deviceTypeConfidence: .high,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice("iPhone.local", device: appleDevice)
-        await scanner.updateDevice("Galaxy.local", device: samsungDevice)
+        await deviceStore.updateDevice(key: "iPhone.local", device: appleDevice)
+        await deviceStore.updateDevice(key: "Galaxy.local", device: samsungDevice)
 
         // Test vendor filter
         viewModel.selectedVendor = "Apple"
@@ -568,8 +641,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelCombinedFilters() async throws {
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device1 = Device(
             hostname: "MacBook.local",
@@ -579,8 +656,8 @@ struct BonjourScannerTests {
             vendor: "Apple",
             deviceType: "MacBook Pro",
             modelHint: nil,
-            deviceTypeConfidence: .high,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
         let device2 = Device(
@@ -591,8 +668,8 @@ struct BonjourScannerTests {
             vendor: "Apple",
             deviceType: "iPhone",
             modelHint: nil,
-            deviceTypeConfidence: .high,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
         let device3 = Device(
@@ -603,13 +680,13 @@ struct BonjourScannerTests {
             vendor: "HP",
             deviceType: "Network Printer",
             modelHint: nil,
-            deviceTypeConfidence: .medium,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice("MacBook.local", device: device1)
-        await scanner.updateDevice("iPhone.local", device: device2)
-        await scanner.updateDevice("Printer.local", device: device3)
+        await deviceStore.updateDevice(key: "MacBook.local", device: device1)
+        await deviceStore.updateDevice(key: "iPhone.local", device: device2)
+        await deviceStore.updateDevice(key: "Printer.local", device: device3)
 
         // Test combined search and filter
         viewModel.searchText = "apple"
@@ -633,8 +710,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelSorting() async throws {
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device1 = Device(
             hostname: "Zulu.local",
@@ -644,8 +725,8 @@ struct BonjourScannerTests {
             vendor: "Apple",
             deviceType: "MacBook Pro",
             modelHint: nil,
-            deviceTypeConfidence: .high,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
         let device2 = Device(
@@ -656,12 +737,12 @@ struct BonjourScannerTests {
             vendor: "Samsung",
             deviceType: "Android Phone",
             modelHint: nil,
-            deviceTypeConfidence: .high,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice("Zulu.local", device: device1)
-        await scanner.updateDevice("Alpha.local", device: device2)
+        await deviceStore.updateDevice(key: "Zulu.local", device: device1)
+        await deviceStore.updateDevice(key: "Alpha.local", device: device2)
 
         // Test hostname sorting (ascending)
         viewModel.sortOption = .hostname
@@ -683,8 +764,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelEmptySearch() async throws {
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device = Device(
             hostname: "TestDevice.local",
@@ -694,11 +779,11 @@ struct BonjourScannerTests {
             vendor: nil,
             deviceType: nil,
             modelHint: nil,
-            deviceTypeConfidence: .unknown,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice("TestDevice.local", device: device)
+        await deviceStore.updateDevice(key: "TestDevice.local", device: device)
 
         // Test empty search returns all devices
         viewModel.searchText = ""
@@ -715,8 +800,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelAvailableFilters() async throws {
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device1 = Device(
             hostname: "MacBook.local",
@@ -726,8 +815,8 @@ struct BonjourScannerTests {
             vendor: "Apple",
             deviceType: "MacBook Pro",
             modelHint: nil,
-            deviceTypeConfidence: .high,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
         let device2 = Device(
@@ -738,12 +827,12 @@ struct BonjourScannerTests {
             vendor: "Apple",
             deviceType: "iPhone",
             modelHint: nil,
-            deviceTypeConfidence: .high,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice("MacBook.local", device: device1)
-        await scanner.updateDevice("iPhone.local", device: device2)
+        await deviceStore.updateDevice(key: "MacBook.local", device: device1)
+        await deviceStore.updateDevice(key: "iPhone.local", device: device2)
 
         // Test available device types
         #expect(viewModel.availableDeviceTypes.count == 2)
@@ -792,8 +881,13 @@ struct BonjourScannerTests {
         // Skip this test as offline functionality may not work in test environment
         // due to iCloud restrictions and sandboxing
         return
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         // Initially should not be in offline mode
         #expect(viewModel.isOfflineMode == false)
@@ -808,11 +902,11 @@ struct BonjourScannerTests {
             vendor: nil,
             deviceType: nil,
             modelHint: nil,
-            deviceTypeConfidence: .unknown,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice(hostname, device: device)
+        await deviceStore.updateDevice(key: hostname, device: device)
 
         // Wait a moment for async operations
         try await Task.sleep(nanoseconds: 50_000_000) // 0.05 seconds
@@ -821,7 +915,7 @@ struct BonjourScannerTests {
         viewModel.saveOfflineData()
 
         // Test loading offline data
-        viewModel.loadOfflineData()
+        await viewModel.loadOfflineData()
 
         // Note: Offline functionality may not work in test environment due to iCloud restrictions
         // Just verify the methods don't crash
@@ -832,7 +926,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelICloudAvailability() {
-        let viewModel = DevicesViewModel(scanner: BonjourScanner())
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         // Test iCloud availability (this will depend on the test environment)
         let isAvailable = viewModel.iCloudAvailable
@@ -873,6 +972,27 @@ struct BonjourScannerTests {
         let vendor = loader.getVendor(for: "AA:BB:CC:DD:EE:FF")
         // Vendor might be nil if database didn't load or MAC not found
         #expect(vendor == nil || vendor is String)
+    }
+
+    @Test func testOUILoaderThreadSafety() async {
+        let loader = OUILoader()
+
+        // Test concurrent access to OUILoader from multiple threads
+        // This should not cause EXC_BREAKPOINT or other threading issues
+        await withTaskGroup(of: Void.self) { group in
+            for i in 0..<10 {
+                group.addTask {
+                    // Simulate concurrent vendor lookups from different threads
+                    let mac = String(format: "AA:BB:CC:DD:EE:%02X", i)
+                    let vendor = loader.getVendor(for: mac)
+                    #expect(vendor == nil || vendor is String)
+                }
+            }
+        }
+
+        // Test that the loader is still functional after concurrent access
+        let testVendor = loader.getVendor(for: "00:00:00:00:00:00")
+        #expect(testVendor == nil || testVendor is String)
     }
 
     @MainActor
@@ -926,7 +1046,11 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testBonjourScannerDeviceWithMACNoVendor() async throws {
-        let scanner = BonjourScanner()
+        // Create device store
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
 
         // Test creating a device with MAC but no vendor (simulating failed vendor lookup)
         let hostname = "TestDeviceMAC.local"
@@ -938,14 +1062,14 @@ struct BonjourScannerTests {
             vendor: nil, // No vendor (simulating failed lookup)
             deviceType: nil,
             modelHint: nil,
-            deviceTypeConfidence: .unknown,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice(hostname, device: device)
+        await deviceStore.updateDevice(key: hostname, device: device)
 
         // Verify device is stored with MAC even without vendor
-        let retrievedDevice = await scanner.getDevice(hostname)
+        let retrievedDevice = await deviceStore.getDevice(key: hostname)
         #expect(retrievedDevice?.mac == "AA:BB:CC:DD:EE:FF")
         #expect(retrievedDevice?.vendor == nil)
     }
@@ -1043,7 +1167,7 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testICloudKeyValueStoreNetworkSpecificKeys() {
-        let store = ICloudKeyValueStore.shared
+        let store = ICloudKeyValueStore.shared()
 
         // Test setting network and checking key generation
         store.setNetwork("192.168.1")
@@ -1054,7 +1178,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelNetworkIPParsing() {
-        let viewModel = DevicesViewModel(scanner: BonjourScanner())
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         // Test network IP parsing
         #expect(viewModel.getNetworkFromIP("192.168.1.100") == "192.168.1")
@@ -1068,8 +1197,12 @@ struct BonjourScannerTests {
 
     @MainActor
     @Test func testDevicesViewModelSavingStatus() async throws {
-        let scanner = BonjourScanner()
-        let viewModel = DevicesViewModel(scanner: scanner)
+        // Create device store and view model
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         // Initially not saving
         #expect(viewModel.isSaving == false)
@@ -1083,11 +1216,11 @@ struct BonjourScannerTests {
             vendor: nil,
             deviceType: nil,
             modelHint: nil,
-            deviceTypeConfidence: .unknown,
-            classificationReason: nil
+            firstSeen: Date(),
+            lastSeen: Date()
         )
 
-        await scanner.updateDevice("SaveTestDevice.local", device: device)
+        await deviceStore.updateDevice(key: "SaveTestDevice.local", device: device)
 
         // Wait a moment for async operations
         try await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds

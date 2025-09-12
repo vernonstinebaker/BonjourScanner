@@ -7,7 +7,7 @@ import Foundation
 class LoggingCoordinator {
     private let logger: LoggingService.Logger
     private var debugLog: [String] = []
-    private let debugLogUpdateHandler: ([String]) -> Void
+    private var debugLogUpdateHandler: ([String]) -> Void
 
     // Performance optimization: throttle UI updates to prevent overwhelming the main thread
     private var lastUIUpdateTime: Date = .distantPast
@@ -17,6 +17,11 @@ class LoggingCoordinator {
     init(logger: LoggingService.Logger, debugLogUpdateHandler: @escaping ([String]) -> Void) {
         self.logger = logger
         self.debugLogUpdateHandler = debugLogUpdateHandler
+    }
+
+    /// Updates the debug log update handler
+    func updateDebugLogHandler(_ handler: @escaping ([String]) -> Void) {
+        self.debugLogUpdateHandler = handler
     }
 
     /// Logs a message and updates the debug log

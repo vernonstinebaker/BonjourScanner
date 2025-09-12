@@ -2,7 +2,7 @@ import Foundation
 import Combine
 
 class DevicesViewModel: ObservableObject {
-    @Published var scanner: BonjourScanner
+    @Published var deviceStore: DeviceStore
 
     // Search and filter state
     @Published var searchText = ""
@@ -26,62 +26,72 @@ class DevicesViewModel: ObservableObject {
     private let iCloudStore = ICloudKeyValueStore.shared
     private var currentNetwork: String?
     private var localStorageKey: String { "localDevices-\(currentNetwork ?? "unknown")" }
+    private var cancellables = Set<AnyCancellable>()
 
-    init(scanner: BonjourScanner) {
-        self.scanner = scanner
+    init(deviceStore: DeviceStore) {
+        self.deviceStore = deviceStore
         self.iCloudAvailable = iCloudStore.isICloudAvailable
         self.lastSyncDate = iCloudStore.lastSyncDate
 
+        setupDeviceStoreObservation()
+
         // Set initial network if available
-        let primaryIP = scanner.networkInfo.primaryIPAddress
-        var previousNetwork: String? = nil
-        if primaryIP != "—", let network = getNetworkFromIP(primaryIP) {
-            currentNetwork = network
-            iCloudStore.setNetwork(network)
-            previousNetwork = network
-            // Load offline data if network is available
-            Task {
-                await loadOfflineData()
-                scanner.setLoadedOffline()
-                scanner.startBrowsing()
+        Task {
+            await setupNetworkDetection()
+        }
+    }
+
+    private func setupDeviceStoreObservation() {
+        // Observe device store changes to invalidate cache
+        deviceStore.$devices
+            .sink { [weak self] _ in
+                self?.invalidateCache()
             }
-        } else {
-            // Load with unknown network to show any stored devices quickly
-            currentNetwork = "unknown"
-            iCloudStore.setNetwork("unknown")
-            Task {
-                await loadOfflineData()
-                scanner.setLoadedOffline()
-                scanner.startBrowsing()
+            .store(in: &cancellables)
+    }
+
+    func updateDeviceStore(_ newDeviceStore: DeviceStore) {
+        // Cancel existing observation
+        cancellables.removeAll()
+
+        // Update device store
+        self.deviceStore = newDeviceStore
+
+        // Re-setup observation
+        setupDeviceStoreObservation()
+
+        // Invalidate cache to refresh data
+        invalidateCache()
+    }
+
+    private func setupNetworkDetection() async {
+        // Get network info from ARP service
+        let arpService = ARPService()
+        do {
+            if let primaryIP = try arpService.getLocalIP(),
+               let network = getNetworkFromIP(primaryIP) {
+                currentNetwork = network
+                iCloudStore.setNetwork(network)
+                print("DEBUG: Network set to: \(network)")
+
+                // Load offline data if available
+                if offlineDataExists() {
+                    await loadOfflineData()
+                }
             }
+        } catch {
+            print("DEBUG: Failed to detect network: \(error)")
         }
 
-        // Observe network changes
-        scanner.networkInfo.$primaryIPAddress.sink { [weak self] ip in
-            if ip != "—", let network = self?.getNetworkFromIP(ip), network != self?.currentNetwork {
-                let wasNil = self?.currentNetwork == nil
-                self?.currentNetwork = network
-                self?.iCloudStore.setNetwork(network)
-                if wasNil || previousNetwork != network {
-                    Task {
-                        await self?.loadOfflineData()
-                        self?.scanner.setLoadedOffline()
-                        self?.scanner.startBrowsing()
-                    }
-                }
-                previousNetwork = network
-            }
-        }.store(in: &cancellables)
-
         // Performance optimization: observe device changes with debounced cache invalidation
-        scanner.objectWillChange
+        deviceStore.objectWillChange
             .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.scheduleCacheInvalidation()
             }.store(in: &cancellables)
 
         // Observe device changes to update offline mode
-        scanner.$devices.sink { [weak self] devices in
+        deviceStore.$devices.sink { [weak self] devices in
             DispatchQueue.main.async {
                 if !devices.isEmpty {
                     self?.isOfflineMode = false
@@ -108,10 +118,8 @@ class DevicesViewModel: ObservableObject {
             .store(in: &cancellables)
     }
 
-    private var cancellables = Set<AnyCancellable>()
-
     // MARK: - Data Access
-    var devices: [String: Device] { scanner.devices }
+    var devices: [String: Device] { deviceStore.devices }
 
     // Performance optimization: invalidate cache when filters change
     private func invalidateCache() {
@@ -210,8 +218,8 @@ class DevicesViewModel: ObservableObject {
                 let vendor2 = device2.vendor ?? ""
                 comparison = vendor1 < vendor2
             case .ipAddress:
-                let ip1 = device1.ips.sorted().first ?? ""
-                let ip2 = device2.ips.sorted().first ?? ""
+                let ip1 = getPrimaryIPForSorting(device1)
+                let ip2 = getPrimaryIPForSorting(device2)
                 comparison = compareIPs(ip1, ip2)
             case .lastSeen:
                 // For now, use hostname as proxy for last seen
@@ -289,31 +297,107 @@ class DevicesViewModel: ObservableObject {
         isSaving = true
         Task {
             defer { isSaving = false }
-            // Use the scanner's saveOfflineData method
-            scanner.saveOfflineData()
+            // Save devices directly to iCloud store
+            let currentDevices = await deviceStore.getDevices()
+            iCloudStore.saveDevices(currentDevices)
             // Update last sync date after saving
             lastSyncDate = iCloudStore.lastSyncDate
         }
     }
 
+    /// Checks if offline data exists without loading it
+    private func offlineDataExists() -> Bool {
+        // Ensure network is set for proper key lookup
+        if let network = currentNetwork {
+            iCloudStore.setNetwork(network)
+        }
+
+        // Check iCloud first (without loading data)
+        if iCloudAvailable && iCloudStore.devicesExist() {
+            print("DEBUG: Found offline data in iCloud for network: \(currentNetwork ?? "unknown")")
+            return true
+        }
+
+        // Check local storage
+        if UserDefaults.standard.data(forKey: localStorageKey) != nil {
+            print("DEBUG: Found offline data in local storage for network: \(currentNetwork ?? "unknown")")
+            return true
+        }
+
+        print("DEBUG: No offline data found for network: \(currentNetwork ?? "unknown")")
+        return false
+    }
+
     /// Loads devices from offline storage and merges with live data
     func loadOfflineData() async {
+        print("DEBUG: Loading offline data for network: \(currentNetwork ?? "unknown")")
         var loadedDevices: [String: Device]?
 
         // Try iCloud first
         if iCloudAvailable {
+            print("DEBUG: iCloud available, attempting to load devices")
             loadedDevices = iCloudStore.loadDevices()
+            if loadedDevices != nil {
+                print("DEBUG: Successfully loaded \(loadedDevices?.count ?? 0) devices from iCloud")
+            } else {
+                print("DEBUG: No devices found in iCloud")
+            }
+        } else {
+            print("DEBUG: iCloud not available")
         }
 
         // Fallback to local storage
         if loadedDevices == nil {
+            print("DEBUG: Falling back to local storage")
             loadedDevices = loadFromLocalStorage()
+            if loadedDevices != nil {
+                print("DEBUG: Successfully loaded \(loadedDevices?.count ?? 0) devices from local storage")
+            } else {
+                print("DEBUG: No devices found in local storage")
+            }
         }
 
         // If we have offline data, merge it with live devices
         if let loadedDevices = loadedDevices {
-            await scanner.mergeOfflineDevices(loadedDevices)
+            print("DEBUG: Merging \(loadedDevices.count) offline devices with live data")
+            await deviceStore.mergeOfflineDevices(loadedDevices)
+            print("DEBUG: Offline data merge completed")
+        } else {
+            print("DEBUG: No offline data to merge")
         }
+    }
+
+    /// Attempts to load offline data from any available network key
+    private func loadOfflineDataFromAnyNetwork() async {
+        print("DEBUG: Attempting to load offline data from any network")
+
+        // Try iCloud with different network keys
+        if iCloudAvailable {
+            let possibleNetworks = ["192.168.1", "192.168.0", "10.0.0", "172.16.0", "unknown"]
+            for network in possibleNetworks {
+                iCloudStore.setNetwork(network)
+                if let devices = iCloudStore.loadDevices() {
+                    print("DEBUG: Found offline data with network key: \(network)")
+                    await deviceStore.mergeOfflineDevices(devices)
+                    // Update current network to the one that worked
+                    currentNetwork = network
+                    return
+                }
+            }
+        }
+
+        // Try local storage with different keys
+        let possibleKeys = ["localDevices-192.168.1", "localDevices-192.168.0", "localDevices-10.0.0", "localDevices-172.16.0", "localDevices-unknown"]
+        for key in possibleKeys {
+            if let data = UserDefaults.standard.data(forKey: key),
+               let devices = try? JSONDecoder().decode([String: Device].self, from: data) {
+                print("DEBUG: Found offline data in local storage with key: \(key)")
+                await deviceStore.mergeOfflineDevices(devices)
+                return
+            }
+        }
+
+        print("DEBUG: No offline data found with any network key")
     }
 
     /// Handles iCloud sync changes
@@ -322,7 +406,7 @@ class DevicesViewModel: ObservableObject {
 
         if let loaded = iCloudStore.loadDevices() {
             Task { [weak self] in
-                await self?.scanner.mergeOfflineDevices(loaded)
+                await self?.deviceStore.mergeOfflineDevices(loaded)
                 DispatchQueue.main.async { [weak self] in
                     self?.lastSyncDate = self?.iCloudStore.lastSyncDate
                 }
@@ -385,12 +469,63 @@ class DevicesViewModel: ObservableObject {
         return parts1.count < parts2.count
     }
 
+    private func sortIPsNumerically(_ ips: Set<String>) -> [String] {
+        return ips.sorted { ip1, ip2 in
+            compareIPs(ip1, ip2)
+        }
+    }
+
+    /// Gets the primary IP address for sorting, prioritizing private network IPs
+    private func getPrimaryIPForSorting(_ device: Device) -> String {
+        let ipv4Addresses = device.ips.filter { !$0.contains(":") }
+
+        // Prioritize private network IPs in this order:
+        // 1. 192.168.x.x (most common home networks)
+        // 2. 10.x.x.x (private networks)
+        // 3. 172.16-31.x.x (private networks)
+        // 4. Other IPs
+        let prioritizedIPs = ipv4Addresses.sorted { ip1, ip2 in
+            let priority1 = getIPSortPriority(ip1)
+            let priority2 = getIPSortPriority(ip2)
+            if priority1 != priority2 {
+                return priority1 > priority2 // Higher priority first
+            }
+            return compareIPs(ip1, ip2) // Same priority, sort numerically
+        }
+
+        return prioritizedIPs.first ?? device.ips.sorted().first ?? ""
+    }
+
+    /// Gets sort priority for IP addresses (higher number = higher priority)
+    private func getIPSortPriority(_ ip: String) -> Int {
+        if ip.hasPrefix("192.168.") {
+            return 3 // Home networks - highest priority
+        } else if ip.hasPrefix("10.") {
+            return 2 // Private networks
+        } else if ip.hasPrefix("172.") {
+            let components = ip.split(separator: ".")
+            if components.count >= 2, let secondOctet = Int(components[1]) {
+                if secondOctet >= 16 && secondOctet <= 31 {
+                    return 2 // Private networks (172.16-31.x.x)
+                }
+            }
+            return 1 // Other 172.x.x.x
+        } else if ip.hasPrefix("127.") {
+            return 0 // Localhost - lowest priority
+        } else if ip.hasPrefix("169.254.") {
+            return 0 // Link-local - lowest priority
+        } else {
+            return 1 // Other IPs
+        }
+    }
+
     // MARK: - Actions
     func clearFilters() {
         searchText = ""
         selectedDeviceType = nil
         selectedVendor = nil
-        sortOption = .hostname
+        // Keep current sort option, don't reset to hostname
+        // sortOption = .hostname
         sortAscending = true
     }
 

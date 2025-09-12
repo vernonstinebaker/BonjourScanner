@@ -2,19 +2,24 @@ import Foundation
 import Combine
 
 class DeviceDetailViewModel: ObservableObject {
-    private let scanner: BonjourScanner
+    private let deviceStore: DeviceStore
     private let deviceKey: String
     @Published var device: Device
 
-    init(scanner: BonjourScanner, deviceKey: String, initialDevice: Device) {
-        self.scanner = scanner
+    init(deviceStore: DeviceStore, deviceKey: String, initialDevice: Device) {
+        self.deviceStore = deviceStore
         self.deviceKey = deviceKey
         self.device = initialDevice
 
         // Observe device changes
-        scanner.objectWillChange.sink { [weak self] _ in
-            if let updatedDevice = scanner.devices[deviceKey] {
-                self?.device = updatedDevice
+        deviceStore.objectWillChange.sink { [weak self] _ in
+            Task { [weak self] in
+                guard let self = self else { return }
+                if let updatedDevice = await self.deviceStore.getDevice(key: self.deviceKey) {
+                    await MainActor.run {
+                        self.device = updatedDevice
+                    }
+                }
             }
         }.store(in: &cancellables)
     }

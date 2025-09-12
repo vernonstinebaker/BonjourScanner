@@ -84,12 +84,19 @@ Each discovered device shows:
 ## Architecture
 
 ### Core Components
-- **BonjourScanner**: Main orchestration and device discovery
-- **NetworkScanner**: ARP scanning and MAC address resolution
+- **BonjourService**: Bonjour/mDNS service discovery and device classification
+- **ARPService**: ARP table scanning, MAC address resolution, and subnet discovery
 - **DeviceClassifier**: Intelligent device type classification
 - **DeviceRepository**: Thread-safe device data management
 - **OUILoader**: Organizationally Unique Identifier database management
 - **PersistenceService**: Data persistence and snapshot management
+- **ICloudKeyValueStore**: iCloud synchronization for offline data
+
+### Recent Architecture Changes
+- **Service Separation**: Split monolithic `BonjourScanner` into focused `BonjourService` and `ARPService`
+- **Performance Optimization**: Disabled continuous network monitoring for faster startup
+- **Smart Loading**: Implemented intelligent offline data loading with KV store existence checks
+- **Debug Logging**: Added comprehensive logging for troubleshooting network operations
 
 ### Design Principles
 - **Separation of Concerns**: Each component has a single responsibility
@@ -166,6 +173,12 @@ xcodebuild -project BonjourScanner.xcodeproj -scheme BonjourScanner -sdk iphones
 - Hidden network SSID detection may not work reliably
 - Some device types may require additional classification rules
 
+### Performance Optimizations (Current State)
+- **NetworkInfoService Monitoring**: Continuous network monitoring disabled for improved startup performance
+- **One-time IP Detection**: Primary IP address detected once at startup for KV store functionality
+- **Simplified Network Change Handling**: Network change monitoring commented out to reduce overhead
+- **UI Network Display**: Network information display in UI temporarily disabled
+
 ## Roadmap
 
 ### Completed ✅
@@ -179,8 +192,9 @@ xcodebuild -project BonjourScanner.xcodeproj -scheme BonjourScanner -sdk iphones
 - Enhanced IPv6 support
 - Advanced device classification with ML
 - Export functionality (JSON/CSV)
-- Network monitoring features
+- Network monitoring features (currently disabled for performance)
 - Plugin architecture for extensibility
+- NetworkInfoService improvements and re-enablement
 
 ## License
 
