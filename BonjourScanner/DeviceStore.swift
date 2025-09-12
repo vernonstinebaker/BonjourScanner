@@ -1,87 +1,100 @@
 import Foundation
 import Combine
 
-/// Observable device store that serves as the central data source for all services
+/// Observable device store that serves as the central in-memory data source for all services
+@MainActor
 class DeviceStore: ObservableObject {
     @Published var devices: [String: Device] = [:]
 
-    private let repository: DeviceRepository.Repository
     private let loggingCoordinator: LoggingCoordinator
+    private let classificationService: DeviceClassificationService
 
-    init(repository: DeviceRepository.Repository, loggingCoordinator: LoggingCoordinator) {
-        self.repository = repository
+    init(loggingCoordinator: LoggingCoordinator, classificationService: DeviceClassificationService) {
         self.loggingCoordinator = loggingCoordinator
+        self.classificationService = classificationService
+
+        // Load devices from iCloud KV store at initialization
+        loadFromiCloud()
+    }
+
+    /// Loads devices from iCloud Key-Value store
+    private func loadFromiCloud() {
+        loggingCoordinator.log("📥 DeviceStore: Loading devices from iCloud KV store")
+
+        let kvStore = ICloudKeyValueStore.shared
+
+        // Ensure we have the latest data from iCloud
+        kvStore.synchronize()
+
+        // Load offline devices from KV store
+        if let offlineDevices = kvStore.loadDevices() {
+            loggingCoordinator.log("📥 DeviceStore: Loaded \(offlineDevices.count) devices from iCloud")
+
+            // Merge offline devices into current store
+            mergeOfflineDevices(offlineDevices)
+
+            loggingCoordinator.log("📥 DeviceStore: Successfully loaded and merged \(offlineDevices.count) devices")
+        } else {
+            loggingCoordinator.log("📥 DeviceStore: No devices found in iCloud (first run or empty)")
+        }
     }
 
     // MARK: - Device Operations
 
-    /// Gets all devices from the store
-    func getDevices() async -> [String: Device] {
-        await repository.getDevices()
-    }
-
     /// Gets a specific device by key
-    func getDevice(key: String) async -> Device? {
-        await repository.getDevice(key: key)
+    func getDevice(key: String) -> Device? {
+        devices[key]
     }
 
     /// Updates or inserts a device
-    func updateDevice(key: String, device: Device) async {
-        await repository.updateDevice(key: key, device: device)
+    func updateDevice(key: String, device: Device) {
+        devices[key] = device
 
-        // Update published property on main actor
-        let updatedDevices = await repository.getDevices()
-        await MainActor.run {
-            self.devices = updatedDevices
+        // Apply classification after device update
+        Task {
+            do {
+                try await classificationService.applyClassification(for: key)
+            } catch {
+                loggingCoordinator.log("⚠️ Classification failed for \(key): \(error.localizedDescription)")
+            }
         }
     }
 
     /// Removes a device
-    func removeDevice(key: String) async {
-        await repository.removeDevice(key: key)
-
-        // Update published property on main actor
-        let updatedDevices = await repository.getDevices()
-        await MainActor.run {
-            self.devices = updatedDevices
-        }
+    func removeDevice(key: String) {
+        devices.removeValue(forKey: key)
     }
 
     /// Clears all devices
-    func clear() async {
-        await repository.clear()
-
-        // Update published property on main actor
-        await MainActor.run {
-            self.devices.removeAll()
-        }
+    func clear() {
+        devices.removeAll()
     }
 
     // MARK: - ARP Integration
 
     /// Updates device with ARP information (MAC address)
-    func updateDeviceWithARPInfo(ip: String, mac: String) async {
+    func updateDeviceWithARPInfo(ip: String, mac: String) {
         loggingCoordinator.log("🔍 updateDeviceWithARPInfo called for IP: \(ip), MAC: \(mac)")
 
         // Find existing device by IP
-        if let existingDevice = await repository.findDeviceByIP(ip) {
-            loggingCoordinator.log("🔗 Found existing device for IP \(ip): \(existingDevice.key)")
-            var updatedDevice = existingDevice.device
+        if let existingKey = findDeviceKeyByIP(ip) {
+            loggingCoordinator.log("🔗 Found existing device for IP \(ip): \(existingKey)")
+            guard var existingDevice = devices[existingKey] else { return }
 
             // Update MAC if not already set
-            if updatedDevice.mac == nil {
-                updatedDevice.mac = mac
-                loggingCoordinator.log("🔗 Updated \(existingDevice.key) with MAC: \(mac)")
+            if existingDevice.mac == nil {
+                existingDevice.mac = mac
+                loggingCoordinator.log("🔗 Updated \(existingKey) with MAC: \(mac)")
 
                 // Trigger vendor lookup for new MAC
-                await updateDeviceWithVendorInfo(key: existingDevice.key, mac: mac)
+                updateDeviceWithVendorInfo(key: existingKey, mac: mac)
             }
 
             // Update lastSeen to confirm device is online
-            updatedDevice.lastSeen = Date()
-            loggingCoordinator.log("🔗 Confirmed \(existingDevice.key) is online via ARP")
+            existingDevice.lastSeen = Date()
+            loggingCoordinator.log("🔗 Confirmed \(existingKey) is online via ARP")
 
-            await updateDevice(key: existingDevice.key, device: updatedDevice)
+            updateDevice(key: existingKey, device: existingDevice)
 
         } else {
             loggingCoordinator.log("🆕 Creating new device for IP: \(ip)")
@@ -96,20 +109,21 @@ class DeviceStore: ObservableObject {
                 deviceType: nil,
                 modelHint: nil,
                 firstSeen: Date(),
-                lastSeen: Date()
+                lastSeen: Date(),
+                discoveryMethod: .arp
             )
 
-            await updateDevice(key: deviceKey, device: newDevice)
+            updateDevice(key: deviceKey, device: newDevice)
             loggingCoordinator.log("🆕 Created ARP device: \(deviceKey) (MAC: \(mac))")
 
             // Trigger vendor lookup
-            await updateDeviceWithVendorInfo(key: deviceKey, mac: mac)
+            updateDeviceWithVendorInfo(key: deviceKey, mac: mac)
         }
     }
 
     /// Updates device with vendor information
-    private func updateDeviceWithVendorInfo(key: String, mac: String) async {
-        guard let device = await repository.getDevice(key: key) else { return }
+    private func updateDeviceWithVendorInfo(key: String, mac: String) {
+        guard var device = devices[key] else { return }
 
         // Get vendor synchronously to avoid continuation issues
         let ouiLoader = OUILoader()
@@ -117,26 +131,35 @@ class DeviceStore: ObservableObject {
 
         // Update device if vendor was found
         if let vendor = vendor, device.vendor == nil {
-            var updatedDevice = device
-            updatedDevice.vendor = vendor
-            await updateDevice(key: key, device: updatedDevice)
+            device.vendor = vendor
+            updateDevice(key: key, device: device)
             loggingCoordinator.log("🏢 Updated \(key) with vendor: \(vendor)")
         }
+    }
+
+    /// Finds device key by IP address
+    private func findDeviceKeyByIP(_ ip: String) -> String? {
+        for (key, device) in devices {
+            if device.ips.contains(ip) {
+                return key
+            }
+        }
+        return nil
     }
 
     // MARK: - Bonjour Integration
 
     /// Updates device with Bonjour service information
-    func updateDeviceWithBonjourInfo(key: String, hostname: String, ips: Set<String>, services: Set<ServiceInfo>, modelHint: String? = nil) async {
+    func updateDeviceWithBonjourInfo(key: String, hostname: String, ips: Set<String>, services: Set<ServiceInfo>, modelHint: String? = nil) {
         // First, try to find existing device by IP to prevent duplicates
         var targetKey = key
         var existingDevice: Device?
 
         // Check if any of the IPs already exist in another device
         for ip in ips {
-            if let found = await repository.findDeviceByIP(ip) {
-                targetKey = found.key
-                existingDevice = found.device
+            if let foundKey = findDeviceKeyByIP(ip) {
+                targetKey = foundKey
+                existingDevice = devices[foundKey]
                 loggingCoordinator.log("🔗 Found existing device by IP \(ip), merging with key: \(targetKey)")
                 break
             }
@@ -144,7 +167,7 @@ class DeviceStore: ObservableObject {
 
         // If no existing device found by IP, check by the provided key
         if existingDevice == nil {
-            existingDevice = await repository.getDevice(key: targetKey)
+            existingDevice = devices[targetKey]
         }
 
         let now = Date()
@@ -158,7 +181,8 @@ class DeviceStore: ObservableObject {
             deviceType: nil,
             modelHint: nil,
             firstSeen: now,
-            lastSeen: now
+            lastSeen: now,
+            discoveryMethod: .bonjour
         )
 
         var updatedDevice = device
@@ -170,7 +194,7 @@ class DeviceStore: ObservableObject {
         }
         updatedDevice.lastSeen = now
 
-        await updateDevice(key: targetKey, device: updatedDevice)
+        updateDevice(key: targetKey, device: updatedDevice)
 
         if existingDevice == nil {
             loggingCoordinator.log("📡 Created Bonjour device: \(targetKey) (\(services.count) services)")
@@ -182,18 +206,18 @@ class DeviceStore: ObservableObject {
     // MARK: - Offline Data Integration
 
     /// Merges offline devices with current store, preserving timestamps
-    func mergeOfflineDevices(_ offlineDevices: [String: Device]) async {
+    func mergeOfflineDevices(_ offlineDevices: [String: Device]) {
         var mergedCount = 0
 
         for (key, offlineDevice) in offlineDevices {
-            if let existingDevice = await repository.getDevice(key: key) {
+            if let existingDevice = devices[key] {
                 // Merge existing device with offline data
                 var mergedDevice = existingDevice
 
                 // Preserve firstSeen date (keep the earlier one)
                 if let offlineFirstSeen = offlineDevice.firstSeen,
-                   let existingFirstSeen = existingDevice.firstSeen,
-                   offlineFirstSeen < existingFirstSeen {
+                    let existingFirstSeen = existingDevice.firstSeen,
+                    offlineFirstSeen < existingFirstSeen {
                     mergedDevice.firstSeen = offlineFirstSeen
                 } else if offlineDevice.firstSeen != nil && existingDevice.firstSeen == nil {
                     mergedDevice.firstSeen = offlineDevice.firstSeen
@@ -212,7 +236,7 @@ class DeviceStore: ObservableObject {
                 // Clear lastSeen for merged offline devices so they appear offline until confirmed
                 mergedDevice.lastSeen = nil
 
-                await updateDevice(key: key, device: mergedDevice)
+                updateDevice(key: key, device: mergedDevice)
                 mergedCount += 1
 
             } else {
@@ -220,7 +244,7 @@ class DeviceStore: ObservableObject {
                 // Clear lastSeen for offline devices so they appear offline until confirmed
                 var offlineDeviceCopy = offlineDevice
                 offlineDeviceCopy.lastSeen = nil
-                await updateDevice(key: key, device: offlineDeviceCopy)
+                updateDevice(key: key, device: offlineDeviceCopy)
                 mergedCount += 1
             }
         }
@@ -233,12 +257,15 @@ class DeviceStore: ObservableObject {
     // MARK: - Query Operations
 
     /// Finds device by IP address
-    func findDeviceByIP(_ ip: String) async -> (key: String, device: Device)? {
-        await repository.findDeviceByIP(ip)
+    func findDeviceByIP(_ ip: String) -> (key: String, device: Device)? {
+        if let key = findDeviceKeyByIP(ip), let device = devices[key] {
+            return (key, device)
+        }
+        return nil
     }
 
     /// Checks if device exists
-    func contains(key: String) async -> Bool {
-        await repository.contains(key: key)
+    func contains(key: String) -> Bool {
+        devices[key] != nil
     }
 }

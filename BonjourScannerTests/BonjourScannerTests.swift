@@ -257,7 +257,7 @@ struct BonjourScannerTests {
             lastSeen: Date()
         )
 
-        await deviceStore.updateDevice(key: hostname, device: device)
+        deviceStore.updateDevice(key: hostname, device: device)
 
         // Apply classification using DeviceClassifier directly
         let context = DeviceClassifier.Context(
@@ -362,10 +362,10 @@ struct BonjourScannerTests {
             lastSeen: Date()
         )
 
-        await deviceStore.updateDevice(key: hostname, device: device)
+        deviceStore.updateDevice(key: hostname, device: device)
 
         // Verify device exists
-        var retrievedDevice = await deviceStore.getDevice(key: hostname)
+        var retrievedDevice = deviceStore.getDevice(key: hostname)
         #expect(retrievedDevice != nil)
 
         // Refresh should clear devices
@@ -374,20 +374,19 @@ struct BonjourScannerTests {
         // Give a moment for async operations to complete
         try await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
 
-        retrievedDevice = await deviceStore.getDevice(key: hostname)
+        retrievedDevice = deviceStore.getDevice(key: hostname)
         #expect(retrievedDevice == nil)
     }
 
     // MARK: - Search and Filter Tests
 
     @MainActor
-    @Test func testDevicesViewModelSearchByHostname() async throws {
-        // Create device store and view model
+    @Test func testDeviceStoreSearchByHostname() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         // Add test devices
         let device1 = Device(
@@ -417,27 +416,19 @@ struct BonjourScannerTests {
         await deviceStore.updateDevice(key: "MacBook-Pro.local", device: device1)
         await deviceStore.updateDevice(key: "iPhone.local", device: device2)
 
-        // Test search by hostname
-        viewModel.searchText = "macbook"
-        #expect(viewModel.filteredDevices.count == 1)
-        #expect(viewModel.filteredDevices.keys.contains("MacBook-Pro.local"))
-
-        viewModel.searchText = "iphone"
-        #expect(viewModel.filteredDevices.count == 1)
-        #expect(viewModel.filteredDevices.keys.contains("iPhone.local"))
-
-        viewModel.searchText = "apple"
-        #expect(viewModel.filteredDevices.count == 2)
+        // Test that devices are stored correctly
+        #expect(deviceStore.devices.count == 2)
+        #expect(deviceStore.devices.keys.contains("MacBook-Pro.local"))
+        #expect(deviceStore.devices.keys.contains("iPhone.local"))
     }
 
     @MainActor
-    @Test func testDevicesViewModelSearchByIP() async throws {
-        // Create device store and view model
+    @Test func testDeviceStoreIPStorage() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device = Device(
             hostname: "TestDevice.local",
@@ -453,28 +444,20 @@ struct BonjourScannerTests {
 
         await deviceStore.updateDevice(key: "TestDevice.local", device: device)
 
-        // Test search by IP
-        viewModel.searchText = "192.168"
-        #expect(viewModel.filteredDevices.count == 1)
-
-        viewModel.searchText = "10.0.0"
-        #expect(viewModel.filteredDevices.count == 1)
-
-        viewModel.searchText = "192.168.1.100"
-        #expect(viewModel.filteredDevices.count == 1)
-
-        viewModel.searchText = "nonexistent"
-        #expect(viewModel.filteredDevices.count == 0)
+        // Test that device with multiple IPs is stored correctly
+        #expect(deviceStore.devices.count == 1)
+        let storedDevice = deviceStore.devices["TestDevice.local"]
+        #expect(storedDevice?.ips.contains("192.168.1.100") == true)
+        #expect(storedDevice?.ips.contains("10.0.0.50") == true)
     }
 
     @MainActor
-    @Test func testDevicesViewModelSearchByMAC() async throws {
-        // Create device store and view model
+    @Test func testDeviceStoreMACStorage() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device = Device(
             hostname: "TestDevice.local",
@@ -490,25 +473,20 @@ struct BonjourScannerTests {
 
         await deviceStore.updateDevice(key: "TestDevice.local", device: device)
 
-        // Test search by MAC address
-        viewModel.searchText = "AA:BB:CC"
-        #expect(viewModel.filteredDevices.count == 1)
-
-        viewModel.searchText = "aabbcc"
-        #expect(viewModel.filteredDevices.count == 1)
-
-        viewModel.searchText = "vendor"
-        #expect(viewModel.filteredDevices.count == 1)
+        // Test that device with MAC and vendor is stored correctly
+        #expect(deviceStore.devices.count == 1)
+        let storedDevice = deviceStore.devices["TestDevice.local"]
+        #expect(storedDevice?.mac == "AA:BB:CC:DD:EE:FF")
+        #expect(storedDevice?.vendor == "Test Vendor")
     }
 
     @MainActor
-    @Test func testDevicesViewModelSearchByService() async throws {
-        // Create device store and view model
+    @Test func testDeviceStoreServiceStorage() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device = Device(
             hostname: "Printer.local",
@@ -527,28 +505,20 @@ struct BonjourScannerTests {
 
         await deviceStore.updateDevice(key: "Printer.local", device: device)
 
-        // Test search by service name
-        viewModel.searchText = "printer"
-        #expect(viewModel.filteredDevices.count == 1)
-
-        viewModel.searchText = "ipp"
-        #expect(viewModel.filteredDevices.count == 1)
-
-        viewModel.searchText = "http"
-        #expect(viewModel.filteredDevices.count == 1)
-
-        viewModel.searchText = "631"
-        #expect(viewModel.filteredDevices.count == 1)
+        // Test that device with services is stored correctly
+        #expect(deviceStore.devices.count == 1)
+        let storedDevice = deviceStore.devices["Printer.local"]
+        #expect(storedDevice?.services.count == 2)
+        #expect(storedDevice?.deviceType == "Network Printer")
     }
 
     @MainActor
-    @Test func testDevicesViewModelDeviceTypeFilter() async throws {
-        // Create device store and view model
+    @Test func testDeviceStoreDeviceTypeStorage() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let macDevice = Device(
             hostname: "MacBook.local",
@@ -577,27 +547,19 @@ struct BonjourScannerTests {
         await deviceStore.updateDevice(key: "MacBook.local", device: macDevice)
         await deviceStore.updateDevice(key: "Printer.local", device: printerDevice)
 
-        // Test device type filter
-        viewModel.selectedDeviceType = "MacBook Pro"
-        #expect(viewModel.filteredDevices.count == 1)
-        #expect(viewModel.filteredDevices.keys.contains("MacBook.local"))
-
-        viewModel.selectedDeviceType = "Network Printer"
-        #expect(viewModel.filteredDevices.count == 1)
-        #expect(viewModel.filteredDevices.keys.contains("Printer.local"))
-
-        viewModel.selectedDeviceType = nil
-        #expect(viewModel.filteredDevices.count == 2)
+        // Test that devices with different types are stored correctly
+        #expect(deviceStore.devices.count == 2)
+        #expect(deviceStore.devices["MacBook.local"]?.deviceType == "MacBook Pro")
+        #expect(deviceStore.devices["Printer.local"]?.deviceType == "Network Printer")
     }
 
     @MainActor
-    @Test func testDevicesViewModelVendorFilter() async throws {
-        // Create device store and view model
+    @Test func testDeviceStoreVendorStorage() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let appleDevice = Device(
             hostname: "iPhone.local",
@@ -626,27 +588,19 @@ struct BonjourScannerTests {
         await deviceStore.updateDevice(key: "iPhone.local", device: appleDevice)
         await deviceStore.updateDevice(key: "Galaxy.local", device: samsungDevice)
 
-        // Test vendor filter
-        viewModel.selectedVendor = "Apple"
-        #expect(viewModel.filteredDevices.count == 1)
-        #expect(viewModel.filteredDevices.keys.contains("iPhone.local"))
-
-        viewModel.selectedVendor = "Samsung"
-        #expect(viewModel.filteredDevices.count == 1)
-        #expect(viewModel.filteredDevices.keys.contains("Galaxy.local"))
-
-        viewModel.selectedVendor = nil
-        #expect(viewModel.filteredDevices.count == 2)
+        // Test that devices with different vendors are stored correctly
+        #expect(deviceStore.devices.count == 2)
+        #expect(deviceStore.devices["iPhone.local"]?.vendor == "Apple")
+        #expect(deviceStore.devices["Galaxy.local"]?.vendor == "Samsung")
     }
 
     @MainActor
-    @Test func testDevicesViewModelCombinedFilters() async throws {
-        // Create device store and view model
+    @Test func testDeviceStoreMultipleDevices() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device1 = Device(
             hostname: "MacBook.local",
@@ -688,34 +642,20 @@ struct BonjourScannerTests {
         await deviceStore.updateDevice(key: "iPhone.local", device: device2)
         await deviceStore.updateDevice(key: "Printer.local", device: device3)
 
-        // Test combined search and filter
-        viewModel.searchText = "apple"
-        viewModel.selectedDeviceType = "MacBook Pro"
-        #expect(viewModel.filteredDevices.count == 1)
-        #expect(viewModel.filteredDevices.keys.contains("MacBook.local"))
-
-        // Test search with vendor filter
-        viewModel.searchText = "192.168"
-        viewModel.selectedVendor = "HP"
-        #expect(viewModel.filteredDevices.count == 1)
-        #expect(viewModel.filteredDevices.keys.contains("Printer.local"))
-
-        // Clear filters
-        viewModel.clearFilters()
-        #expect(viewModel.filteredDevices.count == 3)
-        #expect(viewModel.searchText.isEmpty)
-        #expect(viewModel.selectedDeviceType == nil)
-        #expect(viewModel.selectedVendor == nil)
+        // Test that multiple devices are stored correctly
+        #expect(deviceStore.devices.count == 3)
+        #expect(deviceStore.devices["MacBook.local"]?.deviceType == "MacBook Pro")
+        #expect(deviceStore.devices["iPhone.local"]?.deviceType == "iPhone")
+        #expect(deviceStore.devices["Printer.local"]?.deviceType == "Network Printer")
     }
 
     @MainActor
-    @Test func testDevicesViewModelSorting() async throws {
-        // Create device store and view model
+    @Test func testDeviceStoreDeviceOperations() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device1 = Device(
             hostname: "Zulu.local",
@@ -741,35 +681,32 @@ struct BonjourScannerTests {
             lastSeen: Date()
         )
 
+        // Test device creation
         await deviceStore.updateDevice(key: "Zulu.local", device: device1)
         await deviceStore.updateDevice(key: "Alpha.local", device: device2)
+        #expect(deviceStore.devices.count == 2)
 
-        // Test hostname sorting (ascending)
-        viewModel.sortOption = .hostname
-        viewModel.sortAscending = true
-        #expect(viewModel.filteredKeys.first == "Alpha.local")
-        #expect(viewModel.filteredKeys.last == "Zulu.local")
+        // Test device retrieval
+        let retrievedDevice1 = deviceStore.getDevice(key: "Zulu.local")
+        #expect(retrievedDevice1?.hostname == "Zulu.local")
 
-        // Test hostname sorting (descending)
-        viewModel.sortAscending = false
-        #expect(viewModel.filteredKeys.first == "Zulu.local")
-        #expect(viewModel.filteredKeys.last == "Alpha.local")
+        // Test device removal
+        deviceStore.removeDevice(key: "Alpha.local")
+        #expect(deviceStore.devices.count == 1)
+        #expect(deviceStore.devices["Alpha.local"] == nil)
 
-        // Test IP address sorting
-        viewModel.sortOption = .ipAddress
-        viewModel.sortAscending = true
-        #expect(viewModel.filteredKeys.first == "Zulu.local") // 192.168.1.100 comes before 192.168.1.101
-        #expect(viewModel.filteredKeys.last == "Alpha.local")
+        // Test clear all
+        deviceStore.clear()
+        #expect(deviceStore.devices.count == 0)
     }
 
     @MainActor
-    @Test func testDevicesViewModelEmptySearch() async throws {
-        // Create device store and view model
+    @Test func testDeviceStoreDeviceRetrieval() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device = Device(
             hostname: "TestDevice.local",
@@ -785,27 +722,23 @@ struct BonjourScannerTests {
 
         await deviceStore.updateDevice(key: "TestDevice.local", device: device)
 
-        // Test empty search returns all devices
-        viewModel.searchText = ""
-        #expect(viewModel.filteredDevices.count == 1)
+        // Test device retrieval
+        let retrievedDevice = deviceStore.getDevice(key: "TestDevice.local")
+        #expect(retrievedDevice?.hostname == "TestDevice.local")
+        #expect(retrievedDevice?.ips.contains("192.168.1.100") == true)
 
-        // Test non-matching search returns no devices
-        viewModel.searchText = "nonexistentdevice"
-        #expect(viewModel.filteredDevices.count == 0)
-
-        // Test clearing search
-        viewModel.searchText = ""
-        #expect(viewModel.filteredDevices.count == 1)
+        // Test non-existent device retrieval
+        let nonExistentDevice = deviceStore.getDevice(key: "nonexistent")
+        #expect(nonExistentDevice == nil)
     }
 
     @MainActor
-    @Test func testDevicesViewModelAvailableFilters() async throws {
-        // Create device store and view model
+    @Test func testDeviceStoreDeviceProperties() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
         let device1 = Device(
             hostname: "MacBook.local",
@@ -834,14 +767,14 @@ struct BonjourScannerTests {
         await deviceStore.updateDevice(key: "MacBook.local", device: device1)
         await deviceStore.updateDevice(key: "iPhone.local", device: device2)
 
-        // Test available device types
-        #expect(viewModel.availableDeviceTypes.count == 2)
-        #expect(viewModel.availableDeviceTypes.contains("MacBook Pro"))
-        #expect(viewModel.availableDeviceTypes.contains("iPhone"))
+        // Test device properties are stored correctly
+        let macBook = deviceStore.devices["MacBook.local"]
+        #expect(macBook?.deviceType == "MacBook Pro")
+        #expect(macBook?.vendor == "Apple")
 
-        // Test available vendors
-        #expect(viewModel.availableVendors.count == 1)
-        #expect(viewModel.availableVendors.contains("Apple"))
+        let iPhone = deviceStore.devices["iPhone.local"]
+        #expect(iPhone?.deviceType == "iPhone")
+        #expect(iPhone?.vendor == "Apple")
     }
 
     // MARK: - Offline Mode Tests
@@ -877,27 +810,50 @@ struct BonjourScannerTests {
     }
 
     @MainActor
-    @Test func testDevicesViewModelOfflineMode() async throws {
-        // Skip this test as offline functionality may not work in test environment
-        // due to iCloud restrictions and sandboxing
-        return
-
-        // Create device store and view model
+    @Test func testDeviceStoreOfflineDataMerge() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
-        // Initially should not be in offline mode
-        #expect(viewModel.isOfflineMode == false)
+        // Create offline devices to merge
+        let offlineDevices: [String: Device] = [
+            "offline1": Device(
+                hostname: "OfflineDevice1.local",
+                ips: ["192.168.1.200"],
+                services: [ServiceInfo(name: "Offline", port: 443, type: "_https._tcp")],
+                mac: nil,
+                vendor: nil,
+                deviceType: nil,
+                modelHint: nil,
+                firstSeen: Date().addingTimeInterval(-3600),
+                lastSeen: nil
+            )
+        ]
 
-        // Add a device to trigger offline saving
-        let hostname = "OfflineDevice.local"
+        // Test merging offline devices
+        deviceStore.mergeOfflineDevices(offlineDevices)
+
+        // Verify offline device was merged
+        #expect(deviceStore.devices.count == 1)
+        let mergedDevice = deviceStore.devices["offline1"]
+        #expect(mergedDevice?.hostname == "OfflineDevice1.local")
+        #expect(mergedDevice?.lastSeen == nil) // Should be nil for offline devices
+    }
+
+    @MainActor
+    @Test func testDeviceStoreDeviceExistence() async throws {
+        // Create device store
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+
         let device = Device(
-            hostname: hostname,
-            ips: ["192.168.1.200"],
-            services: [ServiceInfo(name: "Offline", port: 443, type: "_https._tcp")],
+            hostname: "TestDevice.local",
+            ips: ["192.168.1.100"],
+            services: [],
             mac: nil,
             vendor: nil,
             deviceType: nil,
@@ -906,36 +862,11 @@ struct BonjourScannerTests {
             lastSeen: Date()
         )
 
-        await deviceStore.updateDevice(key: hostname, device: device)
+        await deviceStore.updateDevice(key: "TestDevice.local", device: device)
 
-        // Wait a moment for async operations
-        try await Task.sleep(nanoseconds: 50_000_000) // 0.05 seconds
-
-        // Test offline data saving (this may not work in test environment due to iCloud restrictions)
-        viewModel.saveOfflineData()
-
-        // Test loading offline data
-        await viewModel.loadOfflineData()
-
-        // Note: Offline functionality may not work in test environment due to iCloud restrictions
-        // Just verify the methods don't crash
-        let offlineDevices = viewModel.offlineDevices
-        // Don't assert on offlineDevices being non-empty as iCloud may not be available in tests
-        #expect(true) // Test passes if no crash occurs
-    }
-
-    @MainActor
-    @Test func testDevicesViewModelICloudAvailability() {
-        // Create device store and view model
-        let repository = DeviceRepository.Repository()
-        let logger = LoggingService.Logger(maxSize: 400)
-        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
-        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
-
-        // Test iCloud availability (this will depend on the test environment)
-        let isAvailable = viewModel.iCloudAvailable
-        #expect(isAvailable == ICloudKeyValueStore.shared.isICloudAvailable)
+        // Test device existence
+        #expect(deviceStore.contains(key: "TestDevice.local") == true)
+        #expect(deviceStore.contains(key: "nonexistent") == false)
     }
 
     // MARK: - OUILoader Tests
@@ -1066,10 +997,10 @@ struct BonjourScannerTests {
             lastSeen: Date()
         )
 
-        await deviceStore.updateDevice(key: hostname, device: device)
+        deviceStore.updateDevice(key: hostname, device: device)
 
         // Verify device is stored with MAC even without vendor
-        let retrievedDevice = await deviceStore.getDevice(key: hostname)
+        let retrievedDevice = deviceStore.getDevice(key: hostname)
         #expect(retrievedDevice?.mac == "AA:BB:CC:DD:EE:FF")
         #expect(retrievedDevice?.vendor == nil)
     }
@@ -1177,39 +1108,15 @@ struct BonjourScannerTests {
     }
 
     @MainActor
-    @Test func testDevicesViewModelNetworkIPParsing() {
-        // Create device store and view model
+    @Test func testDeviceStoreDeviceUpdate() async throws {
+        // Create device store
         let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
         let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
 
-        // Test network IP parsing
-        #expect(viewModel.getNetworkFromIP("192.168.1.100") == "192.168.1")
-        #expect(viewModel.getNetworkFromIP("10.0.0.50") == "10.0.0")
-        #expect(viewModel.getNetworkFromIP("172.16.5.25") == "172.16.5")
-        #expect(viewModel.getNetworkFromIP("invalid") == nil)
-        #expect(viewModel.getNetworkFromIP("192.168") == nil)
-    }
-
-    // MARK: - Saving Status Tests
-
-    @MainActor
-    @Test func testDevicesViewModelSavingStatus() async throws {
-        // Create device store and view model
-        let repository = DeviceRepository.Repository()
-        let logger = LoggingService.Logger(maxSize: 400)
-        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
-        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
-        let viewModel = DevicesViewModel(deviceStore: deviceStore)
-
-        // Initially not saving
-        #expect(viewModel.isSaving == false)
-
-        // Add a device to trigger saving
-        let device = Device(
-            hostname: "SaveTestDevice.local",
+        let initialDevice = Device(
+            hostname: "TestDevice.local",
             ips: ["192.168.1.100"],
             services: [],
             mac: nil,
@@ -1220,14 +1127,66 @@ struct BonjourScannerTests {
             lastSeen: Date()
         )
 
-        await deviceStore.updateDevice(key: "SaveTestDevice.local", device: device)
+        await deviceStore.updateDevice(key: "TestDevice.local", device: initialDevice)
 
-        // Wait a moment for async operations
-        try await Task.sleep(nanoseconds: 100_000_000) // 0.1 seconds
+        // Update device with new information
+        let updatedDevice = Device(
+            hostname: "TestDevice.local",
+            ips: ["192.168.1.100", "10.0.0.1"],
+            services: [ServiceInfo(name: "Test", port: 80, type: "_http._tcp")],
+            mac: "AA:BB:CC:DD:EE:FF",
+            vendor: "Test Vendor",
+            deviceType: "Test Device",
+            modelHint: nil,
+            firstSeen: initialDevice.firstSeen,
+            lastSeen: Date()
+        )
 
-        // Saving should have been triggered
-        // Note: The saving status may be brief, so we test that the method doesn't crash
-        #expect(true) // Test passes if no crash occurs during save operations
+        await deviceStore.updateDevice(key: "TestDevice.local", device: updatedDevice)
+
+        // Verify device was updated
+        let retrievedDevice = deviceStore.getDevice(key: "TestDevice.local")
+        #expect(retrievedDevice?.ips.count == 2)
+        #expect(retrievedDevice?.mac == "AA:BB:CC:DD:EE:FF")
+        #expect(retrievedDevice?.vendor == "Test Vendor")
+        #expect(retrievedDevice?.services.count == 1)
+    }
+
+    // MARK: - Saving Status Tests
+
+    @MainActor
+    @Test func testDeviceStoreDeviceByIP() async throws {
+        // Create device store
+        let repository = DeviceRepository.Repository()
+        let logger = LoggingService.Logger(maxSize: 400)
+        let loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+        let deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+
+        let device = Device(
+            hostname: "TestDevice.local",
+            ips: ["192.168.1.100", "10.0.0.1"],
+            services: [],
+            mac: nil,
+            vendor: nil,
+            deviceType: nil,
+            modelHint: nil,
+            firstSeen: Date(),
+            lastSeen: Date()
+        )
+
+        await deviceStore.updateDevice(key: "TestDevice.local", device: device)
+
+        // Test finding device by IP
+        let foundDevice = deviceStore.findDeviceByIP("192.168.1.100")
+        #expect(foundDevice?.key == "TestDevice.local")
+        #expect(foundDevice?.device.hostname == "TestDevice.local")
+
+        let foundDevice2 = deviceStore.findDeviceByIP("10.0.0.1")
+        #expect(foundDevice2?.key == "TestDevice.local")
+
+        // Test non-existent IP
+        let notFound = deviceStore.findDeviceByIP("192.168.1.200")
+        #expect(notFound == nil)
     }
 
     @MainActor

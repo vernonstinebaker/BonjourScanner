@@ -58,11 +58,14 @@ struct DeviceClassifier {
         }
 
         func classify(context: Context) -> Classification? {
-            let serviceTypes = Set(context.services.map { $0.type.lowercased() })
+            let serviceTypes = Set(context.services.map { $0.type.lowercased().replacingOccurrences(of: ".local.", with: "").replacingOccurrences(of: ".", with: "") })
 
             for pattern in servicePatterns {
-                let hasRequired = pattern.requiredServices.isSubset(of: serviceTypes)
-                let hasExcluded = !pattern.excludedServices.isDisjoint(with: serviceTypes)
+                let normalizedRequired = Set(pattern.requiredServices.map { $0.lowercased().replacingOccurrences(of: ".", with: "") })
+                let normalizedExcluded = Set(pattern.excludedServices.map { $0.lowercased().replacingOccurrences(of: ".", with: "") })
+
+                let hasRequired = normalizedRequired.isSubset(of: serviceTypes)
+                let hasExcluded = !normalizedExcluded.isDisjoint(with: serviceTypes)
 
                 if hasRequired && !hasExcluded {
                     return Classification(type: pattern.deviceType, confidence: pattern.confidence, reason: pattern.reason)
@@ -119,8 +122,11 @@ struct DeviceClassifier {
             ("imac", "iMac", .high),
             ("iphone", "iPhone", .high),
             ("ipad", "iPad", .high),
-            ("apple-tv", "Apple TV", .medium),
-            ("appletv", "Apple TV", .medium),
+             ("apple-tv", "Apple TV", .medium),
+             ("appletv", "Apple TV", .medium),
+             ("apple tv", "Apple TV", .medium),
+             ("AppleTV", "Apple TV", .medium),
+             ("tv", "Apple TV", .low), // Lower priority fallback
             ("homepod", "HomePod", .medium),
             ("raspberrypi", "Raspberry Pi", .medium),
             ("raspberry-pi", "Raspberry Pi", .medium),
@@ -129,6 +135,14 @@ struct DeviceClassifier {
 
         // Medium priority: Service signature patterns
         ServiceSignatureStrategy(servicePatterns: [
+            // High confidence patterns first
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_mediaremotetv._tcp"],
+                excludedServices: ["_raop._tcp", "_ssh._tcp", "_smb._tcp"],
+                deviceType: "Apple TV",
+                confidence: .high,
+                reason: "Media Remote TV signature"
+            ),
             ServiceSignatureStrategy.ServicePattern(
                 requiredServices: ["_airplay._tcp", "_raop._tcp", "_hap._tcp"],
                 excludedServices: ["_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp", "_mediaremotetv._tcp"],
@@ -136,12 +150,55 @@ struct DeviceClassifier {
                 confidence: .high,
                 reason: "AirPlay + RAOP + HomeKit signature"
             ),
+            // Medium confidence patterns - Apple TV patterns before HomePod to avoid misclassification
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_airplay._tcp"],
+                excludedServices: ["_raop._tcp", "_hap._tcp", "_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp"],
+                deviceType: "Apple TV",
+                confidence: .medium,
+                reason: "AirPlay without RAOP/HomeKit (Apple TV)"
+            ),
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_airplay._tcp", "_raop._tcp"],
+                excludedServices: ["_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp", "_mediaremotetv._tcp"],
+                deviceType: "HomePod",
+                confidence: .medium,
+                reason: "AirPlay + RAOP signature"
+            ),
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_airplay._tcp", "_hap._tcp", "_raop._tcp"],
+                excludedServices: ["_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp", "_mediaremotetv._tcp"],
+                deviceType: "HomePod",
+                confidence: .medium,
+                reason: "AirPlay + HomeKit + RAOP signature"
+            ),
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_airplay._tcp", "_raop._tcp"],
+                excludedServices: ["_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp", "_mediaremotetv._tcp"],
+                deviceType: "HomePod",
+                confidence: .medium,
+                reason: "AirPlay + RAOP signature"
+            ),
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_airplay._tcp", "_hap._tcp", "_raop._tcp"],
+                excludedServices: ["_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp", "_mediaremotetv._tcp"],
+                deviceType: "HomePod",
+                confidence: .medium,
+                reason: "AirPlay + HomeKit + RAOP signature"
+            ),
             ServiceSignatureStrategy.ServicePattern(
                 requiredServices: ["_mediaremotetv._tcp"],
                 excludedServices: ["_raop._tcp", "_ssh._tcp", "_smb._tcp"],
                 deviceType: "Apple TV",
                 confidence: .high,
                 reason: "Media Remote TV signature"
+            ),
+            ServiceSignatureStrategy.ServicePattern(
+                requiredServices: ["_airplay._tcp"],
+                excludedServices: ["_raop._tcp", "_hap._tcp", "_ssh._tcp", "_smb._tcp", "_afp._tcp", "_rfb._tcp"],
+                deviceType: "Apple TV",
+                confidence: .medium,
+                reason: "AirPlay without RAOP/HomeKit (Apple TV)"
             ),
             ServiceSignatureStrategy.ServicePattern(
                 requiredServices: ["_ipp._tcp", "_printer._tcp"],
@@ -220,10 +277,10 @@ struct DeviceClassifier {
             return Classification(type: "Raspberry Pi", confidence: .medium, reason: "Raspberry vendor OUI")
         }
 
-        if serviceTypes.contains(where: { $0.contains("_asquic._udp") }) {
-            let hasRAOP = serviceTypes.contains(where: { $0.contains("_raop._tcp") })
-            let hasAirPlay = serviceTypes.contains(where: { $0.contains("_airplay._tcp") })
-            let hasCompanion = serviceTypes.contains(where: { $0.contains("_companion-link._tcp") })
+        if serviceTypes.contains(where: { $0.contains("asquic") }) {
+            let hasRAOP = serviceTypes.contains(where: { $0.contains("raop") })
+            let hasAirPlay = serviceTypes.contains(where: { $0.contains("airplay") })
+            let hasCompanion = serviceTypes.contains(where: { $0.contains("companion") })
 
             if hasRAOP && hasAirPlay {
                 return Classification(type: "HomePod", confidence: .medium, reason: "ASQUIC + AirPlay + RAOP")

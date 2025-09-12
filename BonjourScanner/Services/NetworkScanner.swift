@@ -106,7 +106,7 @@ class NetworkScanner {
 
             // Update device with ARP discovery information
             if let mac = discovery.mac {
-                await self.deviceStore.updateDeviceWithARPInfo(ip: ip, mac: mac)
+                self.deviceStore.updateDeviceWithARPInfo(ip: ip, mac: mac)
                 loggingCoordinator.log("🆕 ARP: Discovered device at '\(ip)' - MAC: \(mac)")
             }
         } catch {

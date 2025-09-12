@@ -15,7 +15,7 @@ class DeviceDetailViewModel: ObservableObject {
         deviceStore.objectWillChange.sink { [weak self] _ in
             Task { [weak self] in
                 guard let self = self else { return }
-                if let updatedDevice = await self.deviceStore.getDevice(key: self.deviceKey) {
+                if let updatedDevice = self.deviceStore.getDevice(key: self.deviceKey) {
                     await MainActor.run {
                         self.device = updatedDevice
                     }

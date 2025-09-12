@@ -26,16 +26,18 @@ protocol DevicePersistenceServiceProtocol: DevicePersistenceSaver, DevicePersist
 /// Service for managing device persistence and snapshots
 class PersistenceService: DevicePersistenceServiceProtocol {
     private let snapshotStore: SnapshotStore.Store
-    private let repository: DeviceReader & DeviceWriter
+    private weak var deviceStore: DeviceStore?
 
-    init(snapshotStore: SnapshotStore.Store, repository: DeviceRepository.Repository) {
+    init(snapshotStore: SnapshotStore.Store, deviceStore: DeviceStore) {
         self.snapshotStore = snapshotStore
-        self.repository = repository
+        self.deviceStore = deviceStore
     }
 
     /// Saves current devices to a snapshot with optional metadata
     func saveSnapshot(metadata: [String: String] = [:]) async throws {
-        let currentDevices = await repository.getDevices()
+        guard let currentDevices = deviceStore?.devices else {
+            throw BonjourScannerError.snapshotSaveFailed(reason: "DeviceStore not available")
+        }
         do {
             try snapshotStore.save(devices: currentDevices, metadata: metadata)
         } catch let error as BonjourScannerError {
@@ -45,7 +47,7 @@ class PersistenceService: DevicePersistenceServiceProtocol {
         }
     }
 
-    /// Loads devices from snapshot and updates the repository
+    /// Loads devices from snapshot and updates the device store
     func loadSnapshot() async throws {
         let loadedDevices: [String: Device]
         do {
@@ -60,15 +62,14 @@ class PersistenceService: DevicePersistenceServiceProtocol {
         }
 
         // Clear current devices and load from snapshot
-        await repository.clear()
+        deviceStore?.clear()
         for (key, device) in loadedDevices {
-            await repository.updateDevice(key: key, device: device)
+            deviceStore?.updateDevice(key: key, device: device)
         }
     }
 
     /// Gets the count of devices that would be saved in a snapshot
     func getSnapshotDeviceCount() async -> Int {
-        let devices = await repository.getDevices()
-        return devices.count
+        return deviceStore?.devices.count ?? 0
     }
 }

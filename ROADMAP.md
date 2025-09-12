@@ -1,6 +1,6 @@
 # BonjourScanner ROADMAP
 _Last Updated: 2025-09-12_
-**Status: Quality Assurance Verification COMPLETED ✅ - All Systems Operational**
+**Status: Architecture Simplification COMPLETED ✅ - Cleaner, Faster Code**
 
 ## 0. Purpose
 Self-contained execution plan. After each discrete step: implement → build (no warnings) → update this file → commit. Enables continuity even if session context is lost.
@@ -26,6 +26,7 @@ Self-contained execution plan. After each discrete step: implement → build (no
 | Step 7 | 2025-09-11 | **Dynamic Device Icons**: Updated device card icons to dynamically reflect device types (HomePod, router, printer, etc.) based on classification; enhanced visual identification. |
 | Step 8 | 2025-09-11 | **Network IP Display Fix**: Modified primary IP selection to prefer local interfaces over VPN; ensures local network IP displays instead of VPN IP. |
 | Step 9 | 2025-09-11 | **IP Address Sorting**: Added default sorting of device list by IP address for better organization and consistency. |
+| Step 20 | 2025-09-12 | **Architecture Simplification**: Removed DevicesViewModel layer, moved filtering/search logic to ContentView, simplified data flow to DeviceStore → EnvironmentObject → ContentView. |
 
 ## 3. Sprint Complete ✅ (Test Suite Architecture Migration)
 | Step | Goal | Status | Acceptance Criteria |
@@ -146,6 +147,15 @@ Self-contained execution plan. After each discrete step: implement → build (no
 - **19.4**: ✅ Enhanced ARP discovery to update lastSeen for existing devices
 - **19.5**: ✅ Devices loaded from KV store now appear offline until confirmed by Bonjour/ARP
 - **19.6**: ✅ Build completes with zero code warnings
+
+**Step 20: Architecture Simplification** ✅ COMPLETED
+- **20.1**: ✅ Removed DevicesViewModel intermediate layer that added unnecessary complexity
+- **20.2**: ✅ Moved filtering and search logic directly into ContentView as computed properties
+- **20.3**: ✅ Simplified data flow: DeviceStore → EnvironmentObject → ContentView
+- **20.4**: ✅ Updated all test methods to test DeviceStore functionality instead of DevicesViewModel
+- **20.5**: ✅ Maintained IP address sorting functionality with embedded helper methods
+- **20.6**: ✅ Build completes successfully with zero errors or warnings
+- **20.7**: ✅ All functionality preserved while reducing code complexity
 
 #### Performance Improvements Achieved
 
@@ -395,7 +405,7 @@ P2 | Remove dead classifyDevice branches | ✅ Done
 P2 | Draft DeviceRepository design (actor vs queue) | ✅ Done
 P3 | SnapshotStore schema sketch | ✅ Done
 
-**🎯 CONCLUSION: Core architecture completed successfully! Test suite migration in progress.**
+**🎯 CONCLUSION: Architecture simplification completed successfully! Cleaner, faster, and more maintainable codebase.**
 
 ## 14. Glossary
 Term | Definition

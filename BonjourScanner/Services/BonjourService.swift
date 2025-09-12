@@ -89,7 +89,9 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
             "_http._tcp.", "_https._tcp.", "_ssh._tcp.", "_smb._tcp.",
             "_afpovertcp._tcp.", "_airplay._tcp.", "_raop._tcp.", "_hap._tcp.",
             "_homekit._tcp.", "_miio._udp.", "_ipp._tcp.", "_printer._tcp.",
-            "_googlecast._tcp.", "_spotify-connect._tcp.", "_rfb._tcp."
+            "_googlecast._tcp.", "_spotify-connect._tcp.", "_rfb._tcp.",
+            "_mediaremotetv._tcp.", "_asquic._udp.", "_companion-link._tcp.",
+            "_touch-able._tcp.", "_sleep-proxy._udp.", "_device-info._tcp."
         ]
 
         loggingCoordinator.log("🔄 Starting fallback browsers for \(commonServiceTypes.count) service types")
@@ -236,7 +238,7 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
 
         // Update device store with Bonjour information
         Task {
-            await deviceStore.updateDeviceWithBonjourInfo(
+            deviceStore.updateDeviceWithBonjourInfo(
                 key: deviceKey,
                 hostname: hostname,
                 ips: Set(ipv4Addresses + ipv6Addresses),

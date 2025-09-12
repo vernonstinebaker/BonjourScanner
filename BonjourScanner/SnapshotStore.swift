@@ -22,7 +22,10 @@ struct SnapshotStore {
                         deviceType: device.deviceType,
                         modelHint: device.modelHint,
                         deviceTypeConfidence: device.deviceTypeConfidence.rawValue,
-                        classificationReason: device.classificationReason
+                        classificationReason: device.classificationReason,
+                        firstSeen: device.firstSeen,
+                        lastSeen: device.lastSeen,
+                        discoveryMethod: device.discoveryMethod?.rawValue
                     )
                 },
                 timestamp: Date(),
@@ -51,7 +54,10 @@ struct SnapshotStore {
                     deviceType: deviceData.deviceType,
                     modelHint: deviceData.modelHint,
                     deviceTypeConfidence: DeviceTypeConfidence(rawValue: deviceData.deviceTypeConfidence) ?? .unknown,
-                    classificationReason: deviceData.classificationReason
+                    classificationReason: deviceData.classificationReason,
+                    firstSeen: deviceData.firstSeen,
+                    lastSeen: deviceData.lastSeen,
+                    discoveryMethod: deviceData.discoveryMethod != nil ? DiscoveryMethod(rawValue: deviceData.discoveryMethod!) : nil
                 )
             }
         }
@@ -77,6 +83,9 @@ struct SnapshotStore {
         let modelHint: String?
         let deviceTypeConfidence: Int
         let classificationReason: String?
+        let firstSeen: Date?
+        let lastSeen: Date?
+        let discoveryMethod: String?
     }
 
     private struct ServiceData: Codable {

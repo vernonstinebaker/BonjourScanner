@@ -17,6 +17,10 @@ class DevicesViewModel: ObservableObject {
     @Published var iCloudAvailable = false
     @Published var isSaving = false
 
+    // Cache for offline devices to avoid repeated KV store reads
+    private var cachedOfflineDevices: [String: Device]?
+    private var offlineDevicesLoaded = false
+
     // Performance optimization: cache filtered results
     private var cachedFilteredDevices: [String: Device]?
     private var cachedFilteredKeys: [String]?
@@ -41,14 +45,7 @@ class DevicesViewModel: ObservableObject {
         }
     }
 
-    private func setupDeviceStoreObservation() {
-        // Observe device store changes to invalidate cache
-        deviceStore.$devices
-            .sink { [weak self] _ in
-                self?.invalidateCache()
-            }
-            .store(in: &cancellables)
-    }
+
 
     func updateDeviceStore(_ newDeviceStore: DeviceStore) {
         // Cancel existing observation
@@ -65,6 +62,12 @@ class DevicesViewModel: ObservableObject {
     }
 
     private func setupNetworkDetection() async {
+        // Don't run network detection for temporary view models
+        guard !deviceStore.devices.isEmpty else {
+            print("DEBUG: Skipping network detection - temporary view model")
+            return
+        }
+
         // Get network info from ARP service
         let arpService = ARPService()
         do {
@@ -74,16 +77,17 @@ class DevicesViewModel: ObservableObject {
                 iCloudStore.setNetwork(network)
                 print("DEBUG: Network set to: \(network)")
 
-                // Load offline data if available
-                if offlineDataExists() {
-                    await loadOfflineData()
-                }
+                // Offline data loading is handled by ServiceOrchestrator at startup
+                // Don't load here to avoid duplicates
             }
         } catch {
             print("DEBUG: Failed to detect network: \(error)")
         }
+    }
 
-        // Performance optimization: observe device changes with debounced cache invalidation
+    // MARK: - Device Store Observation
+
+    private func setupDeviceStoreObservation() {
         deviceStore.objectWillChange
             .debounce(for: .milliseconds(200), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -95,14 +99,17 @@ class DevicesViewModel: ObservableObject {
             DispatchQueue.main.async {
                 if !devices.isEmpty {
                     self?.isOfflineMode = false
-                } else if !(self?.offlineDevices.isEmpty ?? true) {
+                } else if self?.currentNetwork != nil && (self?.offlineDevicesLoaded ?? false) && !(self?.offlineDevices.isEmpty ?? true) {
+                    // Only check offline devices if we have a real network and have loaded offline devices (not temporary view model)
                     self?.isOfflineMode = true
+                } else {
+                    self?.isOfflineMode = false
                 }
             }
         }.store(in: &cancellables)
 
-        // Periodic save to offline storage
-        let saveTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in
+        // Periodic save to offline storage (reduced frequency to avoid iCloud throttling)
+        let saveTimer = Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.saveOfflineData()
             }
@@ -127,12 +134,15 @@ class DevicesViewModel: ObservableObject {
         cachedFilteredKeys = nil
         cachedDeviceTypes = nil
         cachedVendors = nil
+        // Note: We don't clear cachedOfflineDevices here as it's loaded once at startup
         cacheInvalidationToken = UUID()
     }
 
     // MARK: - Effective Devices (handles offline mode)
     private var effectiveDevices: [String: Device] {
-        if devices.isEmpty && !offlineDevices.isEmpty {
+        if devices.isEmpty && currentNetwork != nil && !offlineDevices.isEmpty {
+            // Only show offline devices if we have a real network (not temporary view model)
+            print("DEBUG: Showing offline devices (\(offlineDevices.count)) - no live devices available")
             return offlineDevices
         } else {
             return devices
@@ -298,7 +308,7 @@ class DevicesViewModel: ObservableObject {
         Task {
             defer { isSaving = false }
             // Save devices directly to iCloud store
-            let currentDevices = await deviceStore.getDevices()
+            let currentDevices = deviceStore.devices
             iCloudStore.saveDevices(currentDevices)
             // Update last sync date after saving
             lastSyncDate = iCloudStore.lastSyncDate
@@ -329,93 +339,62 @@ class DevicesViewModel: ObservableObject {
     }
 
     /// Loads devices from offline storage and merges with live data
+    /// NOTE: This should only be called once at startup by ServiceOrchestrator
     func loadOfflineData() async {
-        print("DEBUG: Loading offline data for network: \(currentNetwork ?? "unknown")")
-        var loadedDevices: [String: Device]?
+        print("DEBUG: DevicesViewModel.loadOfflineData() called - this should be handled by ServiceOrchestrator")
 
-        // Try iCloud first
-        if iCloudAvailable {
-            print("DEBUG: iCloud available, attempting to load devices")
-            loadedDevices = iCloudStore.loadDevices()
-            if loadedDevices != nil {
-                print("DEBUG: Successfully loaded \(loadedDevices?.count ?? 0) devices from iCloud")
-            } else {
-                print("DEBUG: No devices found in iCloud")
-            }
-        } else {
-            print("DEBUG: iCloud not available")
-        }
+        // Clear any existing cache to force reload
+        cachedOfflineDevices = nil
+        offlineDevicesLoaded = false
 
-        // Fallback to local storage
-        if loadedDevices == nil {
-            print("DEBUG: Falling back to local storage")
-            loadedDevices = loadFromLocalStorage()
-            if loadedDevices != nil {
-                print("DEBUG: Successfully loaded \(loadedDevices?.count ?? 0) devices from local storage")
-            } else {
-                print("DEBUG: No devices found in local storage")
-            }
-        }
-
-        // If we have offline data, merge it with live devices
-        if let loadedDevices = loadedDevices {
-            print("DEBUG: Merging \(loadedDevices.count) offline devices with live data")
-            await deviceStore.mergeOfflineDevices(loadedDevices)
-            print("DEBUG: Offline data merge completed")
-        } else {
-            print("DEBUG: No offline data to merge")
-        }
+        // The actual loading and merging is now handled by ServiceOrchestrator at startup
+        // This method is kept for compatibility but should not be called repeatedly
     }
 
     /// Attempts to load offline data from any available network key
+    /// NOTE: This fallback loading should only happen once at startup
     private func loadOfflineDataFromAnyNetwork() async {
-        print("DEBUG: Attempting to load offline data from any network")
+        print("DEBUG: Attempting fallback offline data loading from any network")
 
-        // Try iCloud with different network keys
-        if iCloudAvailable {
-            let possibleNetworks = ["192.168.1", "192.168.0", "10.0.0", "172.16.0", "unknown"]
-            for network in possibleNetworks {
-                iCloudStore.setNetwork(network)
-                if let devices = iCloudStore.loadDevices() {
-                    print("DEBUG: Found offline data with network key: \(network)")
-                    await deviceStore.mergeOfflineDevices(devices)
-                    // Update current network to the one that worked
-                    currentNetwork = network
-                    return
-                }
-            }
-        }
-
-        // Try local storage with different keys
-        let possibleKeys = ["localDevices-192.168.1", "localDevices-192.168.0", "localDevices-10.0.0", "localDevices-172.16.0", "localDevices-unknown"]
-        for key in possibleKeys {
-            if let data = UserDefaults.standard.data(forKey: key),
-               let devices = try? JSONDecoder().decode([String: Device].self, from: data) {
-                print("DEBUG: Found offline data in local storage with key: \(key)")
-                await deviceStore.mergeOfflineDevices(devices)
-                return
-            }
-        }
-
-        print("DEBUG: No offline data found with any network key")
+        // This is a fallback that should only be called once at startup
+        // The main loading is handled by ServiceOrchestrator
+        // For now, we'll skip this to avoid repeated KV calls
+        print("DEBUG: Skipping fallback loading - handled by ServiceOrchestrator")
     }
 
-    /// Handles iCloud sync changes
+    /// Handles iCloud sync changes (disabled - handled by ServiceOrchestrator)
     private func handleICloudSync() {
-        guard iCloudAvailable else { return }
-
-        if let loaded = iCloudStore.loadDevices() {
-            Task { [weak self] in
-                await self?.deviceStore.mergeOfflineDevices(loaded)
-                DispatchQueue.main.async { [weak self] in
-                    self?.lastSyncDate = self?.iCloudStore.lastSyncDate
-                }
-            }
+        print("DEBUG: DevicesViewModel.handleICloudSync() called")
+        
+        // iCloud sync is handled by ServiceOrchestrator to avoid duplicate operations
+        // Just update the last sync date if available
+        DispatchQueue.main.async { [weak self] in
+            self?.lastSyncDate = self?.iCloudStore.lastSyncDate
         }
     }
 
     /// Gets offline devices for display when no network devices are available
+    /// Cached to avoid repeated KV store reads
     var offlineDevices: [String: Device] {
+        // Return cached devices if already loaded
+        if let cached = cachedOfflineDevices {
+            return cached
+        }
+
+        // Don't load from KV store if network hasn't been set yet (temporary instance)
+        guard currentNetwork != nil else {
+            print("DEBUG: Skipping offline device load - network not set yet")
+            return [:]
+        }
+
+        // Don't load from KV store if this is a temporary view model (no real devices in store)
+        // This prevents the temporary ContentView view model from loading repeatedly
+        guard !deviceStore.devices.isEmpty || offlineDevicesLoaded else {
+            print("DEBUG: Skipping offline device load - temporary view model")
+            return [:]
+        }
+
+        // Load devices once and cache them
         var loadedDevices: [String: Device]?
 
         if iCloudAvailable {
@@ -426,7 +405,11 @@ class DevicesViewModel: ObservableObject {
             loadedDevices = loadFromLocalStorage()
         }
 
-        return loadedDevices ?? [:]
+        let result = loadedDevices ?? [:]
+        cachedOfflineDevices = result
+        offlineDevicesLoaded = true
+
+        return result
     }
 
     // MARK: - Local Storage Helpers
@@ -527,6 +510,11 @@ class DevicesViewModel: ObservableObject {
         // Keep current sort option, don't reset to hostname
         // sortOption = .hostname
         sortAscending = true
+    }
+
+    /// Force refresh of cached data (useful when device store is updated)
+    func forceRefresh() {
+        invalidateCache()
     }
 
     func toggleSort() {

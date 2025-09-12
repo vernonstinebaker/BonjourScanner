@@ -3,6 +3,12 @@
 
 import Foundation
 
+/// Method used to discover the device
+public enum DiscoveryMethod: String, Codable {
+    case bonjour = "Bonjour"
+    case arp = "ARP"
+}
+
 /// Represents a discovered network device
 public struct Device: Codable, Equatable {
     public var hostname: String
@@ -16,6 +22,7 @@ public struct Device: Codable, Equatable {
     public var classificationReason: String?
     public var firstSeen: Date?
     public var lastSeen: Date?
+    public var discoveryMethod: DiscoveryMethod?
 
     /// Determines if the device is considered online based on recent activity
     public var isOnline: Bool {
@@ -23,7 +30,7 @@ public struct Device: Codable, Equatable {
         return Date().timeIntervalSince(lastSeen) < 300 // 5 minutes
     }
 
-    public init(hostname: String, ips: Set<String>, services: Set<ServiceInfo>, mac: String? = nil, vendor: String? = nil, deviceType: String? = nil, modelHint: String? = nil, deviceTypeConfidence: DeviceTypeConfidence = .unknown, classificationReason: String? = nil, firstSeen: Date? = nil, lastSeen: Date? = nil) {
+    public init(hostname: String, ips: Set<String>, services: Set<ServiceInfo>, mac: String? = nil, vendor: String? = nil, deviceType: String? = nil, modelHint: String? = nil, deviceTypeConfidence: DeviceTypeConfidence = .unknown, classificationReason: String? = nil, firstSeen: Date? = nil, lastSeen: Date? = nil, discoveryMethod: DiscoveryMethod? = nil) {
         self.hostname = hostname
         self.ips = ips
         self.services = services
@@ -35,6 +42,7 @@ public struct Device: Codable, Equatable {
         self.classificationReason = classificationReason
         self.firstSeen = firstSeen
         self.lastSeen = lastSeen
+        self.discoveryMethod = discoveryMethod
     }
 
 
@@ -75,7 +83,8 @@ public struct Device: Codable, Equatable {
         lhs.deviceTypeConfidence == rhs.deviceTypeConfidence &&
         lhs.classificationReason == rhs.classificationReason &&
         lhs.firstSeen == rhs.firstSeen &&
-        lhs.lastSeen == rhs.lastSeen
+        lhs.lastSeen == rhs.lastSeen &&
+        lhs.discoveryMethod == rhs.discoveryMethod
     }
 }
 

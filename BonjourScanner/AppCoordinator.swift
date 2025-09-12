@@ -6,15 +6,14 @@ class AppCoordinator: ObservableObject {
     @Published var deviceStore: DeviceStore
     @Published var debugLog: [String] = []
     @Published var isPaused: Bool = false
-    @Published var currentError: BonjourScannerError? = nil
 
     private let serviceOrchestrator: ServiceOrchestrator
+    private let classificationService: DeviceClassificationService
     let loggingCoordinator: LoggingCoordinator
     private var cancellables = Set<AnyCancellable>()
 
     init() {
         // Create core components
-        let repository = DeviceRepository.Repository()
         let logger = LoggingService.Logger(maxSize: 400)
         let arpService = ARPService()
         let kvStore = ICloudKeyValueStore.shared
@@ -22,8 +21,11 @@ class AppCoordinator: ObservableObject {
         // Create logging coordinator with temporary handler
         loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
 
+        // Create classification service (will be updated after device store creation)
+        classificationService = DeviceClassificationService(repository: nil)
+
         // Create device store
-        deviceStore = DeviceStore(repository: repository, loggingCoordinator: loggingCoordinator)
+        deviceStore = DeviceStore(loggingCoordinator: loggingCoordinator, classificationService: classificationService)
 
         // Create Bonjour service
         let bonjourService = BonjourService(
@@ -44,6 +46,9 @@ class AppCoordinator: ObservableObject {
         bonjourService.setDeviceStore(deviceStore)
         serviceOrchestrator.setDeviceStore(deviceStore)
 
+        // Update classification service with device store reference (after all properties are initialized)
+        classificationService.updateDeviceStore(deviceStore)
+
         // Update logging coordinator with proper handler now that all components are initialized
         loggingCoordinator.updateDebugLogHandler { [weak self] logs in
             self?.debugLog = logs
@@ -59,17 +64,21 @@ class AppCoordinator: ObservableObject {
 
         // Start periodic status monitoring
         startStatusMonitoring()
+
+        // Device loading is now handled in DeviceStore.init() following the recommended pattern
+        loggingCoordinator.log("📥 Device loading delegated to DeviceStore.init()")
     }
 
     private func setupBindings() {
-        // Bind device store changes to trigger offline saves
-        deviceStore.$devices
-            .debounce(for: .seconds(1), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in
-                self?.serviceOrchestrator.saveOfflineData()
-            }
-            .store(in: &cancellables)
+        // Persistence strategy:
+        // - Load from iCloud on app launch (with synchronize)
+        // - Modify in-memory data during usage
+        // - User-initiated saves via UI button
+        // - Auto-save every 30 minutes (reduced frequency to avoid throttling)
+        // - Save on app exit/background
     }
+
+
 
     private func startStatusMonitoring() {
         // Monitor discovery status every 10 seconds
@@ -87,10 +96,10 @@ class AppCoordinator: ObservableObject {
 
     // MARK: - Public Control Methods
 
-    /// Refreshes the device discovery pipeline
+    /// Refreshes device status (re-scans ARP + pings, doesn't reload offline data)
     func refresh() {
         Task {
-            await serviceOrchestrator.executeDiscoveryPipeline()
+            await serviceOrchestrator.performRefresh()
         }
     }
 
@@ -137,37 +146,39 @@ class AppCoordinator: ObservableObject {
 
     /// Saves current device data to offline storage
     func saveOfflineData() {
+        print("DEBUG: AppCoordinator.saveOfflineData() - Triggered by scene phase change")
+        loggingCoordinator.log("💾 AppCoordinator: Saving offline data on app exit/background")
         serviceOrchestrator.saveOfflineData()
     }
 
     /// Gets a device by key
-    func getDevice(_ key: String) async -> Device? {
-        await deviceStore.getDevice(key: key)
+    func getDevice(_ key: String) -> Device? {
+        deviceStore.getDevice(key: key)
     }
 
     /// Updates a device
-    func updateDevice(_ key: String, device: Device) async {
-        await deviceStore.updateDevice(key: key, device: device)
+    func updateDevice(_ key: String, device: Device) {
+        deviceStore.updateDevice(key: key, device: device)
     }
 
     /// Removes a device
-    func removeDevice(_ key: String) async {
-        await deviceStore.removeDevice(key: key)
+    func removeDevice(_ key: String) {
+        deviceStore.removeDevice(key: key)
     }
 
     /// Clears all devices
-    func clearDevices() async {
-        await deviceStore.clear()
+    func clearDevices() {
+        deviceStore.clear()
     }
 
     /// Clears both local device store and iCloud KV store
-    func clearAllData() async {
+    func clearAllData() {
         // Clear iCloud KV store
         let kvStore = ICloudKeyValueStore.shared
         kvStore.clearDevices()
 
         // Clear local device store
-        await deviceStore.clear()
+        deviceStore.clear()
 
         // Log the action
         loggingCoordinator.log("🗑️ All data cleared - KV store and local devices removed")

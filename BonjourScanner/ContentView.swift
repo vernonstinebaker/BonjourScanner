@@ -2,10 +2,10 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var appCoordinator: AppCoordinator
-    @StateObject private var devicesViewModel: DevicesViewModel
+    @EnvironmentObject private var deviceStore: DeviceStore  // Primary data source as recommended
     @State private var selectedDeviceKey: String? = nil
     @State private var isSearchPresented = false
-    @State private var showErrorAlert = false
+
     @State private var searchText = ""
     @State private var selectedDeviceType: String? = nil
     @State private var selectedVendor: String? = nil
@@ -17,56 +17,154 @@ struct ContentView: View {
         startPoint: .top, endPoint: .bottom
     )
 
-    init() {
-        // Create devices view model with appCoordinator's deviceStore
-        // Note: This will be replaced when the environment object is available
-        let tempLogger = LoggingService.Logger(maxSize: 400)
-        let tempLoggingCoordinator = LoggingCoordinator(logger: tempLogger) { _ in }
-        let tempDeviceStore = DeviceStore(repository: DeviceRepository.Repository(), loggingCoordinator: tempLoggingCoordinator)
-        let tempViewModel = DevicesViewModel(deviceStore: tempDeviceStore)
-        self._devicesViewModel = StateObject(wrappedValue: tempViewModel)
+    // MARK: - Computed Properties for Filtering
+    private var filteredDevices: [String: Device] {
+        var result = deviceStore.devices
+
+        // Apply search filter
+        if !searchText.isEmpty {
+            let query = searchText.lowercased()
+            result = result.filter { key, device in
+                if device.hostname.lowercased().contains(query) { return true }
+                if device.ips.contains(where: { $0.lowercased().contains(query) }) { return true }
+                if device.mac?.lowercased().contains(query) == true { return true }
+                if device.vendor?.lowercased().contains(query) == true { return true }
+                if device.deviceType?.lowercased().contains(query) == true { return true }
+                return device.services.contains { service in
+                    service.displayName.lowercased().contains(query) ||
+                    service.name.lowercased().contains(query) ||
+                    service.type.lowercased().contains(query) ||
+                    String(service.port).contains(query)
+                }
+            }
+        }
+
+        // Apply device type filter
+        if let deviceType = selectedDeviceType {
+            result = result.filter { $0.value.deviceType == deviceType }
+        }
+
+        // Apply vendor filter
+        if let vendor = selectedVendor {
+            result = result.filter { $0.value.vendor == vendor }
+        }
+
+        return result
+    }
+
+    private var filteredKeys: [String] {
+        Array(filteredDevices.keys).sorted { key1, key2 in
+            let device1 = filteredDevices[key1]!
+            let device2 = filteredDevices[key2]!
+            return compareDevicesByIP(device1, device2)
+        }
+    }
+
+    private var availableDeviceTypes: [String] {
+        Set(deviceStore.devices.values.compactMap { $0.deviceType }).sorted()
+    }
+
+    private var availableVendors: [String] {
+        Set(deviceStore.devices.values.compactMap { $0.vendor }).sorted()
+    }
+
+    private var deviceCount: Int { deviceStore.devices.count }
+    private var onlineCount: Int { deviceStore.devices.values.filter { $0.isOnline }.count }
+    private var serviceCount: Int {
+        deviceStore.devices.values.reduce(0) { partial, device in
+            let uniqueNames = Set(device.services.map { $0.displayName })
+            return partial + uniqueNames.count
+        }
+    }
+
+    // MARK: - IP Sorting Helpers
+    private func compareDevicesByIP(_ device1: Device, _ device2: Device) -> Bool {
+        let ip1 = getPrimaryIPForSorting(device1)
+        let ip2 = getPrimaryIPForSorting(device2)
+        return compareIPs(ip1, ip2)
+    }
+
+    private func getPrimaryIPForSorting(_ device: Device) -> String {
+        let ipv4Addresses = device.ips.filter { !$0.contains(":") }
+
+        // Prioritize private network IPs in this order:
+        // 1. 192.168.x.x (most common home networks)
+        // 2. 10.x.x.x (private networks)
+        // 3. 172.16-31.x.x (private networks)
+        // 4. Other IPs
+        let prioritizedIPs = ipv4Addresses.sorted { ip1, ip2 in
+            let priority1 = getIPSortPriority(ip1)
+            let priority2 = getIPSortPriority(ip2)
+            if priority1 != priority2 {
+                return priority1 > priority2 // Higher priority first
+            }
+            return compareIPs(ip1, ip2) // Same priority, sort numerically
+        }
+
+        return prioritizedIPs.first ?? device.ips.sorted().first ?? ""
+    }
+
+    private func getIPSortPriority(_ ip: String) -> Int {
+        if ip.hasPrefix("192.168.") {
+            return 3 // Home networks - highest priority
+        } else if ip.hasPrefix("10.") {
+            return 2 // Private networks
+        } else if ip.hasPrefix("172.") {
+            let components = ip.split(separator: ".")
+            if components.count >= 2, let secondOctet = Int(components[1]) {
+                if secondOctet >= 16 && secondOctet <= 31 {
+                    return 2 // Private networks (172.16-31.x.x)
+                }
+            }
+            return 1 // Other 172.x.x.x
+        } else if ip.hasPrefix("127.") {
+            return 0 // Localhost - lowest priority
+        } else if ip.hasPrefix("169.254.") {
+            return 0 // Link-local - lowest priority
+        } else {
+            return 1 // Other IPs
+        }
+    }
+
+    private func compareIPs(_ ip1: String, _ ip2: String) -> Bool {
+        let parts1 = ip1.split(separator: ".").compactMap { Int($0) }
+        let parts2 = ip2.split(separator: ".").compactMap { Int($0) }
+        for (p1, p2) in zip(parts1, parts2) {
+            if p1 != p2 {
+                return p1 < p2
+            }
+        }
+        return parts1.count < parts2.count
     }
 
     var body: some View {
         ZStack(alignment: .top) {
             backgroundGradient.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 18) {
-                if appCoordinator.currentError != nil {
-                    errorBanner
-                }
                 header
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 18) {
-                         // Use filtered devices if we have live devices, otherwise use offline devices
-                  if devicesViewModel.filteredDevices.isEmpty {
-                            if devicesViewModel.isOfflineMode {
-                                Text("No offline devices available")
+                        if deviceCount == 0 {
+                            if !searchText.isEmpty || selectedDeviceType != nil || selectedVendor != nil {
+                                Text("No devices match your search criteria")
                                     .foregroundStyle(.secondary)
                                     .padding(.top, 40)
-                             } else if !devicesViewModel.searchText.isEmpty || devicesViewModel.selectedDeviceType != nil || devicesViewModel.selectedVendor != nil {
-                                 Text("No devices match your search criteria")
-                                     .foregroundStyle(.secondary)
-                                     .padding(.top, 40)
-                             } else if devicesViewModel.isOfflineMode {
-                                 Text("No offline devices available")
-                                     .foregroundStyle(.secondary)
-                                     .padding(.top, 40)
-                             } else {
-                                 Text("No devices discovered yet. (Give it a few seconds)")
-                                     .foregroundStyle(.secondary)
-                                     .padding(.top, 40)
-                             }
                             } else {
-                                ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
-                                    if let device = devicesViewModel.filteredDevices[key] {
-                                         DeviceCardView(device: device, accentGreen: accentGreen, cardBackground: cardBackground)
-                                            .padding(.horizontal)
-                                            .onTapGesture { selectedDeviceKey = key }
-                                    }
+                                Text("No devices discovered yet. (Give it a few seconds)")
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, 40)
+                            }
+                        } else {
+                            ForEach(filteredKeys, id: \.self) { key in
+                                if let device = filteredDevices[key] {
+                                    DeviceCardView(device: device, accentGreen: accentGreen, cardBackground: cardBackground)
+                                        .padding(.horizontal)
+                                        .onTapGesture { selectedDeviceKey = key }
                                 }
-                               Color.clear.frame(height: 140)
-                           }
-                       }.padding(.top, 6)
+                            }
+                            Color.clear.frame(height: 140)
+                        }
+                    }.padding(.top, 6)
                 }
             }.padding(.horizontal, 6)
             VStack(spacing: 0) {
@@ -75,88 +173,20 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: Binding(get: { selectedDeviceKey != nil }, set: { if !$0 { selectedDeviceKey = nil } })) {
-            if let key = selectedDeviceKey {
-                // Try filtered devices first (for search results), then fall back to all devices
-                let device = devicesViewModel.filteredDevices[key] ?? appCoordinator.deviceStore.devices[key]
-                if let device = device {
-                    DeviceDetailView(deviceStore: appCoordinator.deviceStore, deviceKey: key, device: device, dismissAction: { selectedDeviceKey = nil })
-                } else { Text("Device not found") }
+            if let key = selectedDeviceKey, let device = deviceStore.devices[key] {
+                DeviceDetailView(deviceStore: deviceStore, deviceKey: key, device: device, dismissAction: { selectedDeviceKey = nil })
             } else { Text("Device not found") }
         }
         .sheet(isPresented: $isSearchPresented) { searchSheet }
-        .alert(isPresented: $showErrorAlert) {
-            Alert(
-                title: Text("Network Error"),
-                message: Text(appCoordinator.currentError?.errorDescription ?? "An unknown error occurred"),
-                primaryButton: .default(Text("Retry")) {
-                    retryLastOperation()
-                },
-                secondaryButton: .cancel {
-                    appCoordinator.currentError = nil
-                }
-             )
-        }
         .onAppear {
-            // Update devices view model with the correct device store from environment
-            devicesViewModel.updateDeviceStore(appCoordinator.deviceStore)
-
-            // Sync local state with devicesViewModel
-            searchText = devicesViewModel.searchText
-            selectedDeviceType = devicesViewModel.selectedDeviceType
-            selectedVendor = devicesViewModel.selectedVendor
+            // DeviceStore is now the primary data source - no additional setup needed
         }
 
     }
 
-    private var errorBanner: some View {
-        VStack {
-            HStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundColor(.orange)
-                    .font(.system(size: 16))
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Network Issue")
-                        .font(.subheadline)
-                        .foregroundColor(.white)
-                        .fontWeight(.semibold)
 
-                    if let error = appCoordinator.currentError {
-                        Text(error.errorDescription ?? "Unknown error")
-                            .font(.caption)
-                            .foregroundColor(.white.opacity(0.8))
-                            .lineLimit(2)
-                    }
-                }
 
-                Spacer()
-
-                Button(action: {
-                    showErrorAlert = true
-                }) {
-                    Text("Details")
-                        .font(.caption)
-                        .foregroundColor(.orange)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.orange.opacity(0.2))
-                        .cornerRadius(6)
-                }
-            }
-            .padding(12)
-            .background(Color.orange.opacity(0.1))
-            .cornerRadius(8)
-            .padding(.horizontal)
-
-            Spacer()
-        }
-    }
-
-    private func retryLastOperation() {
-        // For now, just restart the discovery pipeline
-        appCoordinator.refresh()
-        appCoordinator.currentError = nil
-    }
 
     private var header: some View {
         HStack(alignment: .top) {
@@ -177,57 +207,54 @@ struct ContentView: View {
                      }
                      */
 
-                     // Status indicators
-                     VStack(alignment: .leading, spacing: 6) {
-                         // Offline mode indicator
-                         if devicesViewModel.isOfflineMode {
-                             HStack(spacing: 6) {
-                                 Image(systemName: "icloud.and.arrow.down")
-                                     .foregroundColor(.orange)
-                                 Text("Offline")
-                                     .foregroundColor(.orange)
-                                     .font(.caption)
-                             }
-                         }
-                         // iCloud sync status
-                         if devicesViewModel.iCloudAvailable {
-                             HStack(spacing: 6) {
-                                 Image(systemName: "icloud")
-                                     .foregroundColor(accentGreen)
-                                 if let lastSync = devicesViewModel.lastSyncDate {
-                                     Text("Synced \(lastSync.formatted(.relative(presentation: .named)))")
-                                         .foregroundColor(.gray)
-                                         .font(.caption)
-        }
-    }
+                      // Status indicators
+                      VStack(alignment: .leading, spacing: 6) {
+                          // iCloud sync status - simplified for now
+                          HStack(spacing: 6) {
+                              Image(systemName: "icloud")
+                                  .foregroundColor(accentGreen)
+                              Text("iCloud Enabled")
+                                  .foregroundColor(.gray)
+                                  .font(.caption)
+                          }
                       }
 
-                     // Control buttons row
-                     HStack(spacing: 12) {
-                         Button(action: {
-                             appCoordinator.togglePauseResume()
-                         }) {
-                             Label(appCoordinator.isPaused ? "Resume" : "Pause", systemImage: appCoordinator.isPaused ? "play.fill" : "pause.fill")
-                                 .font(.caption.weight(.semibold))
-                                 .padding(.horizontal, 12).padding(.vertical, 6)
-                                 .background(Color.white.opacity(0.08))
-                                 .foregroundColor(accentGreen)
-                                 .clipShape(Capsule())
-                         }
-                         .buttonStyle(.plain)
-                         Button(action: {
-                             appCoordinator.refresh()
-                         }) {
-                             Label("Refresh", systemImage: "arrow.clockwise")
-                                 .font(.caption.weight(.semibold))
-                                 .padding(.horizontal, 12).padding(.vertical, 6)
-                                 .background(Color.white.opacity(0.08))
-                                 .foregroundColor(accentGreen)
-                                 .clipShape(Capsule())
-                         }
-                         .buttonStyle(.plain)
+                      // Control buttons row
+                      HStack(spacing: 12) {
+                          Button(action: {
+                              appCoordinator.togglePauseResume()
+                          }) {
+                              Label(appCoordinator.isPaused ? "Resume" : "Pause", systemImage: appCoordinator.isPaused ? "play.fill" : "pause.fill")
+                                  .font(.caption.weight(.semibold))
+                                  .padding(.horizontal, 12).padding(.vertical, 6)
+                                  .background(Color.white.opacity(0.08))
+                                  .foregroundColor(accentGreen)
+                                  .clipShape(Capsule())
+                          }
+                          .buttonStyle(.plain)
+                          Button(action: {
+                              appCoordinator.refresh()
+                          }) {
+                              Label("Refresh", systemImage: "arrow.clockwise")
+                                  .font(.caption.weight(.semibold))
+                                  .padding(.horizontal, 12).padding(.vertical, 6)
+                                  .background(Color.white.opacity(0.08))
+                                  .foregroundColor(accentGreen)
+                                  .clipShape(Capsule())
+                          }
+                          .buttonStyle(.plain)
+                          Button(action: {
+                              appCoordinator.saveOfflineData()
+                          }) {
+                              Label("Save", systemImage: "icloud.and.arrow.up")
+                                  .font(.caption.weight(.semibold))
+                                  .padding(.horizontal, 12).padding(.vertical, 6)
+                                  .background(Color.white.opacity(0.08))
+                                  .foregroundColor(accentGreen)
+                                  .clipShape(Capsule())
+                          }
+                           .buttonStyle(.plain)
                        }
-                   }
              }
              Spacer()
              VStack(spacing: 14) {
@@ -247,20 +274,16 @@ struct ContentView: View {
         VStack(spacing: 0) {
             Rectangle().fill(Color.white.opacity(0.03)).frame(height: 1)
                 .padding(.horizontal, 6).padding(.bottom, 8)
-             HStack(spacing: 0) {
-                  let deviceCount = devicesViewModel.deviceCount
-                  let onlineCount = devicesViewModel.onlineCount
-                  let serviceCount = devicesViewModel.serviceCount
-
-                StatView(number: deviceCount, title: devicesViewModel.isOfflineMode ? "Offline" : "Devices", accentGreen: accentGreen).frame(maxWidth: .infinity)
-                Divider().background(Color.white.opacity(0.03)).frame(height: 60)
-                StatView(number: onlineCount, title: "Online", accentGreen: accentGreen).frame(maxWidth: .infinity)
-                Divider().background(Color.white.opacity(0.03)).frame(height: 60)
-                StatView(number: serviceCount, title: "Services", accentGreen: accentGreen).frame(maxWidth: .infinity)
-            }
-            .padding(.vertical, 18)
-            .padding(.horizontal, 18)
-            .background(LinearGradient(colors: [Color.black.opacity(0.12), Color.black.opacity(0.28)], startPoint: .top, endPoint: .bottom))
+              HStack(spacing: 0) {
+                 StatView(number: deviceCount, title: "Devices", accentGreen: accentGreen).frame(maxWidth: .infinity)
+                 Divider().background(Color.white.opacity(0.03)).frame(height: 60)
+                 StatView(number: onlineCount, title: "Online", accentGreen: accentGreen).frame(maxWidth: .infinity)
+                 Divider().background(Color.white.opacity(0.03)).frame(height: 60)
+                 StatView(number: serviceCount, title: "Services", accentGreen: accentGreen).frame(maxWidth: .infinity)
+             }
+             .padding(.vertical, 18)
+             .padding(.horizontal, 18)
+             .background(LinearGradient(colors: [Color.black.opacity(0.12), Color.black.opacity(0.28)], startPoint: .top, endPoint: .bottom))
         }.frame(maxHeight: .infinity, alignment: .bottom)
     }
 
@@ -270,9 +293,6 @@ struct ContentView: View {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundColor(.gray)
                     TextField("Search devices, IPs, MAC, services...", text: $searchText)
-                        .onChange(of: searchText) { _, newValue in
-                            devicesViewModel.searchText = newValue
-                        }
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         .disableAutocorrection(true)
@@ -286,12 +306,11 @@ struct ContentView: View {
                 // Filter controls
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        if !devicesViewModel.availableDeviceTypes.isEmpty {
+                        if !availableDeviceTypes.isEmpty {
                             Menu {
-                                ForEach(devicesViewModel.availableDeviceTypes, id: \.self) { type in
+                                ForEach(availableDeviceTypes, id: \.self) { type in
                                     Button(type) {
                                         selectedDeviceType = selectedDeviceType == type ? nil : type
-                                        devicesViewModel.selectedDeviceType = selectedDeviceType
                                     }
                                 }
                             } label: {
@@ -304,12 +323,11 @@ struct ContentView: View {
                             }
                         }
 
-                        if !devicesViewModel.availableVendors.isEmpty {
+                        if !availableVendors.isEmpty {
                             Menu {
-                                ForEach(devicesViewModel.availableVendors, id: \.self) { vendor in
+                                ForEach(availableVendors, id: \.self) { vendor in
                                     Button(vendor) {
                                         selectedVendor = selectedVendor == vendor ? nil : vendor
-                                        devicesViewModel.selectedVendor = selectedVendor
                                     }
                                 }
                             } label: {
@@ -326,7 +344,6 @@ struct ContentView: View {
                             Button("Clear All") {
                                 selectedDeviceType = nil
                                 selectedVendor = nil
-                                devicesViewModel.clearFilters()
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
@@ -338,28 +355,28 @@ struct ContentView: View {
                     .padding(.horizontal)
                 }
 
-                List {
-                     ForEach(devicesViewModel.filteredKeys, id: \.self) { key in
-                         if let device = devicesViewModel.filteredDevices[key] {
-                             HStack {
-                                 VStack(alignment: .leading) {
-                                     Text(device.hostname).font(.headline)
-                                     if let ip = device.bestDisplayIP { Text(ip).font(.caption).foregroundColor(.gray) }
-                                     if let type = device.deviceType { Text(type).font(.caption2).foregroundColor(.secondary) }
-                                 }
-                                 Spacer()
-                                 if let vendor = device.vendor {
-                                     Text(vendor).font(.caption).foregroundColor(.secondary)
-                                 }
-                             }
-                             .contentShape(Rectangle())
-                             .onTapGesture {
-                                 isSearchPresented = false
-                                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { selectedDeviceKey = key }
-                             }
-                         }
-                     }
-                }
+                 List {
+                      ForEach(filteredKeys, id: \.self) { key in
+                          if let device = filteredDevices[key] {
+                              HStack {
+                                  VStack(alignment: .leading) {
+                                      Text(device.hostname).font(.headline)
+                                      if let ip = device.bestDisplayIP { Text(ip).font(.caption).foregroundColor(.gray) }
+                                      if let type = device.deviceType { Text(type).font(.caption2).foregroundColor(.secondary) }
+                                  }
+                                  Spacer()
+                                  if let vendor = device.vendor {
+                                      Text(vendor).font(.caption).foregroundColor(.secondary)
+                                  }
+                              }
+                              .contentShape(Rectangle())
+                              .onTapGesture {
+                                  isSearchPresented = false
+                                  DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { selectedDeviceKey = key }
+         }
+     }
+                 }
+             }
             }
             .navigationTitle("Search & Filter")
             .toolbar {
@@ -530,6 +547,7 @@ fileprivate struct DeviceDetailView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     header
                     classificationSection
+                    discoverySection
                     servicesSection
                     ipsSection
                     serviceStatsSection
@@ -599,6 +617,30 @@ fileprivate struct DeviceDetailView: View {
                 Text("Reason: \(reasoning)")
                     .font(.caption)
                     .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private var discoverySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Discovery Information").font(.headline)
+            if let firstSeen = device.firstSeen {
+                HStack {
+                    Text("First Seen:").font(.subheadline)
+                    Text(formatDate(firstSeen)).font(.subheadline).foregroundColor(.secondary)
+                }
+            }
+            if let lastSeen = device.lastSeen {
+                HStack {
+                    Text("Last Seen:").font(.subheadline)
+                    Text(formatDate(lastSeen)).font(.subheadline).foregroundColor(.secondary)
+                }
+            }
+            if let discoveryMethod = device.discoveryMethod {
+                HStack {
+                    Text("Discovered via:").font(.subheadline)
+                    Text(discoveryMethod.rawValue).font(.subheadline).foregroundColor(.secondary)
+                }
             }
         }
     }
@@ -690,6 +732,13 @@ fileprivate struct DeviceDetailView: View {
         case type.contains("apple tv"): return "appletv"
         default: return "wifi"
         }
+    }
+
+    private func formatDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
     }
 }
 

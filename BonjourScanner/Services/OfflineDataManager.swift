@@ -48,7 +48,7 @@ class OfflineDataManager {
             // Save every 5 minutes
             Task { @MainActor in
                 // Get current devices and save them
-                let currentDevices = await self?.deviceStore.getDevices() ?? [:]
+                let currentDevices = self?.deviceStore.devices ?? [:]
                 self?.saveOfflineData(devices: currentDevices)
                 updateHandler()
             }
