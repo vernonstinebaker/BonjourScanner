@@ -99,7 +99,6 @@ class NetworkScanner {
 
     private func pingAndDiscoverDevice(at ip: String) async {
         // Reduced logging - only log successful discoveries or significant errors
-        let hostname = "Unknown-\(ip)"
 
         // Try to discover device via network scanner
         do {

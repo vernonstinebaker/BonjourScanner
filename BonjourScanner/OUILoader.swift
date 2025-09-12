@@ -115,12 +115,10 @@ final class OUILoader {
         let oui = mac.replacingOccurrences(of: ":", with: "").prefix(6).uppercased()
 
         // Use serial queue for thread-safe access
-        queue.async { [weak self] in
-            guard let self = self else { return }
-            // Capture ouiDict values to avoid MainActor isolation issues
-            let ouiDict = self.ouiDict
-            let vendor = ouiDict[oui]
-            let totalCount = ouiDict.count
+        let ouiDictCopy = ouiDict // Capture ouiDict before entering the closure
+        queue.async {
+            let vendor = ouiDictCopy[oui]
+            let totalCount = ouiDictCopy.count
 
             print("DEBUG: OUI lookup - MAC: '\(mac)' -> OUI: '\(oui)' -> Vendor: '\(vendor ?? "NOT FOUND")' (Total OUIs loaded: \(totalCount))")
             completion(vendor)

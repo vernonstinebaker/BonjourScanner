@@ -270,7 +270,7 @@ struct ContentView: View {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundColor(.gray)
                     TextField("Search devices, IPs, MAC, services...", text: $searchText)
-                        .onChange(of: searchText) { newValue in
+                        .onChange(of: searchText) { _, newValue in
                             devicesViewModel.searchText = newValue
                         }
                         #if os(iOS)
