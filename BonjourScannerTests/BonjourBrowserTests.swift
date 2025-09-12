@@ -3,31 +3,21 @@
 @testable import BonjourScanner
 
 struct BonjourBrowserTests {
+    @MainActor
     @Test func testBonjourBrowserEmitsEvents() async {
         let browser = BonjourBrowser()
-        var received: [BonjourEvent] = []
+        var iterator = browser.events().makeAsyncIterator()
 
-        let task = Task {
-            var iterator = browser.events().makeAsyncIterator()
-            // Collect first 3 events then cancel
-            while let event = await iterator.next() {
-                received.append(event)
-                if received.count >= 3 { break }
-            }
-        }
-
-        // Emit test events via test hooks
+        // Emit and await each event deterministically
         browser.testEmitFound(name: "Device1", type: "_http._tcp", domain: "local.")
+        let e1 = await iterator.next()
         browser.testEmitRemoved(name: "Device1", type: "_http._tcp", domain: "local.")
+        let e2 = await iterator.next()
         browser.testEmitError("simulated")
+        let e3 = await iterator.next()
 
-        // Give the async task a moment
-        try? await Task.sleep(nanoseconds: 50_000_000)
-        task.cancel()
-
-        #expect(received.count == 3)
-        #expect(received.first == .found(name: "Device1", type: "_http._tcp", domain: "local."))
-        #expect(received.dropFirst().first == .removed(name: "Device1", type: "_http._tcp", domain: "local."))
-        #expect(received.last == .error(message: "simulated"))
+        #expect(e1 == .found(name: "Device1", type: "_http._tcp", domain: "local."))
+        #expect(e2 == .removed(name: "Device1", type: "_http._tcp", domain: "local."))
+        #expect(e3 == .error(message: "simulated"))
     }
 }

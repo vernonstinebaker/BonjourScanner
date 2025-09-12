@@ -464,4 +464,25 @@ public class ARPService: ARPServiceProtocol {
 
         return result
     }
+
+    // MARK: - Async Shims (Phase 3)
+    public func getLocalIPAsync() async throws -> String? {
+        try await MainActor.run { try self.getLocalIP() }
+    }
+
+    public func calculateSubnetIPsAsync(from ip: String) async throws -> [String] {
+        try await MainActor.run { try self.calculateSubnetIPs(from: ip) }
+    }
+
+    public func scanLocalSubnetAsync() async throws -> [String] {
+        try await MainActor.run { try self.scanLocalSubnet() }
+    }
+
+    public func getMACAsync(for ip: String) async throws -> String? {
+        try await MainActor.run { try self.getMAC(for: ip) }
+    }
+
+    public func discoverDeviceAsync(at ip: String) async throws -> (mac: String?, vendor: String?) {
+        try await MainActor.run { try self.discoverDevice(at: ip) }
+    }
 }
