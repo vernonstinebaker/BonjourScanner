@@ -77,6 +77,10 @@ class DeviceStore: ObservableObject {
                 await updateDeviceWithVendorInfo(key: existingDevice.key, mac: mac)
             }
 
+            // Update lastSeen to confirm device is online
+            updatedDevice.lastSeen = Date()
+            loggingCoordinator.log("🔗 Confirmed \(existingDevice.key) is online via ARP")
+
             await updateDevice(key: existingDevice.key, device: updatedDevice)
 
         } else {
@@ -205,12 +209,18 @@ class DeviceStore: ObservableObject {
                 if mergedDevice.deviceType == nil { mergedDevice.deviceType = offlineDevice.deviceType }
                 if mergedDevice.modelHint == nil { mergedDevice.modelHint = offlineDevice.modelHint }
 
+                // Clear lastSeen for merged offline devices so they appear offline until confirmed
+                mergedDevice.lastSeen = nil
+
                 await updateDevice(key: key, device: mergedDevice)
                 mergedCount += 1
 
             } else {
                 // Add offline device that doesn't exist locally
-                await updateDevice(key: key, device: offlineDevice)
+                // Clear lastSeen for offline devices so they appear offline until confirmed
+                var offlineDeviceCopy = offlineDevice
+                offlineDeviceCopy.lastSeen = nil
+                await updateDevice(key: key, device: offlineDeviceCopy)
                 mergedCount += 1
             }
         }

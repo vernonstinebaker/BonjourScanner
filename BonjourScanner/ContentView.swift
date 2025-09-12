@@ -415,7 +415,7 @@ fileprivate struct DeviceCardView: View {
                 servicePills
             }
             Spacer()
-            Circle().fill(accentGreen).frame(width: 14, height: 14)
+            Circle().fill(device.isOnline ? accentGreen : Color.red).frame(width: 14, height: 14)
         }
         .padding(18)
         .background(RoundedRectangle(cornerRadius: 24).fill(cardBackground))
@@ -574,7 +574,7 @@ fileprivate struct DeviceDetailView: View {
             Spacer()
             // Online status indicator
             Circle()
-                .fill(viewModel.isOnline ? Color.green : Color.gray)
+                .fill(viewModel.isOnline ? Color.green : Color.red)
                 .frame(width: 12, height: 12)
         }
     }
