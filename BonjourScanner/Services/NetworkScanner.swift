@@ -105,15 +105,10 @@ class NetworkScanner {
         do {
             let discovery = try arpService.discoverDevice(at: ip)
 
-            do {
-                // Update device with ARP discovery information
-                if let mac = discovery.mac {
-                    await self.deviceStore.updateDeviceWithARPInfo(ip: ip, mac: mac)
-                    loggingCoordinator.log("🆕 ARP: Discovered device at '\(ip)' - MAC: \(mac)")
-                }
-            } catch {
-                // Only log classification failures, not ARP failures
-                loggingCoordinator.log("⚠️ Classification failed for '\(hostname)': \(error.localizedDescription)")
+            // Update device with ARP discovery information
+            if let mac = discovery.mac {
+                await self.deviceStore.updateDeviceWithARPInfo(ip: ip, mac: mac)
+                loggingCoordinator.log("🆕 ARP: Discovered device at '\(ip)' - MAC: \(mac)")
             }
         } catch {
             // Significantly reduced logging for ARP failures - only log if it's not the expected case

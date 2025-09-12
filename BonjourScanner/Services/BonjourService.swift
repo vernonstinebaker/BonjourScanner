@@ -240,7 +240,8 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
                 key: deviceKey,
                 hostname: hostname,
                 ips: Set(ipv4Addresses + ipv6Addresses),
-                services: [serviceInfo]
+                services: [serviceInfo],
+                modelHint: model
             )
 
             loggingCoordinator.log("✅ Resolved service: \(service.name) -> \(hostname):\(port) (\(serviceType))")

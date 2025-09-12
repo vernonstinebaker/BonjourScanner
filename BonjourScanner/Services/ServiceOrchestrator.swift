@@ -34,20 +34,16 @@ class ServiceOrchestrator {
     func executeDiscoveryPipeline() async {
         loggingCoordinator.log("🚀 Starting device discovery pipeline")
 
-        do {
-            // PHASE 1: Load offline data from iCloud
-            await loadOfflineData()
+        // PHASE 1: Load offline data from iCloud
+        await loadOfflineData()
 
-            // PHASE 2: ARP scanning for existing devices
-            await performARPScan()
+        // PHASE 2: ARP scanning for existing devices
+        await performARPScan()
 
-            // PHASE 3: Bonjour discovery (runs continuously in background)
-            await startBonjourDiscovery()
+        // PHASE 3: Bonjour discovery (runs continuously in background)
+        await startBonjourDiscovery()
 
-            loggingCoordinator.log("✅ Discovery pipeline completed successfully")
-        } catch {
-            loggingCoordinator.log("❌ Discovery pipeline failed: \(error.localizedDescription)")
-        }
+        loggingCoordinator.log("✅ Discovery pipeline completed successfully")
     }
 
     /// Loads offline device data from iCloud Key-Value store
@@ -73,25 +69,20 @@ class ServiceOrchestrator {
     private func performARPScan() async {
         loggingCoordinator.log("🔍 PHASE 2: Performing ARP network scan")
 
-        do {
-            // Get ARP table and update device store
-            let arpTable = arpService.getARPTable()
-            loggingCoordinator.log("📋 Found \(arpTable.count) devices in ARP table")
+        // Get ARP table and update device store
+        let arpTable = arpService.getARPTable()
+        loggingCoordinator.log("📋 Found \(arpTable.count) devices in ARP table")
 
-            // Update device store with ARP information sequentially for debugging
-            for (ip, mac) in arpTable {
-                loggingCoordinator.log("🔍 Processing ARP entry: \(ip) -> \(mac)")
-                await deviceStore.updateDeviceWithARPInfo(ip: ip, mac: mac)
-                loggingCoordinator.log("✅ Processed ARP entry: \(ip)")
-            }
+        // Update device store with ARP information sequentially for debugging
+        for (ip, mac) in arpTable {
+            loggingCoordinator.log("🔍 Processing ARP entry: \(ip) -> \(mac)")
+            await deviceStore.updateDeviceWithARPInfo(ip: ip, mac: mac)
+            loggingCoordinator.log("✅ Processed ARP entry: \(ip)")
+        }
 
-            // Start subnet scanning in background (non-blocking)
-            Task {
-                await performSubnetScan()
-            }
-
-        } catch {
-            loggingCoordinator.log("⚠️ ARP scan failed: \(error.localizedDescription)")
+        // Start subnet scanning in background (non-blocking)
+        Task {
+            await performSubnetScan()
         }
     }
 

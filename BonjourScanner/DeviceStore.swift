@@ -123,7 +123,7 @@ class DeviceStore: ObservableObject {
     // MARK: - Bonjour Integration
 
     /// Updates device with Bonjour service information
-    func updateDeviceWithBonjourInfo(key: String, hostname: String, ips: Set<String>, services: Set<ServiceInfo>) async {
+    func updateDeviceWithBonjourInfo(key: String, hostname: String, ips: Set<String>, services: Set<ServiceInfo>, modelHint: String? = nil) async {
         // First, try to find existing device by IP to prevent duplicates
         var targetKey = key
         var existingDevice: Device?
@@ -161,6 +161,9 @@ class DeviceStore: ObservableObject {
         updatedDevice.hostname = hostname
         updatedDevice.ips.formUnion(ips)
         updatedDevice.services.formUnion(services)
+        if let modelHint = modelHint {
+            updatedDevice.modelHint = modelHint
+        }
         updatedDevice.lastSeen = now
 
         await updateDevice(key: targetKey, device: updatedDevice)
