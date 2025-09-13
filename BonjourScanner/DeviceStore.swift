@@ -23,7 +23,7 @@ class DeviceStore: ObservableObject {
             bridge.continuation = continuation
         }
         // Attach Combine sink (non-Sendable) confined to MainActor lifecycle
-        _ = mutationPublisher.sink { mutation in
+        mutationBridgeCancellable = mutationPublisher.sink { mutation in
             bridge.send(mutation)
         }
         return stream
@@ -32,6 +32,7 @@ class DeviceStore: ObservableObject {
     private let loggingCoordinator: LoggingCoordinator
     private let classificationService: DeviceClassificationService
     private let repository = DeviceRepository.Repository() // Single source of truth (actor)
+    private var mutationBridgeCancellable: AnyCancellable? // Retains sink bridging Combine -> AsyncStream
 
     init(loggingCoordinator: LoggingCoordinator, classificationService: DeviceClassificationService, loadFromICloud: Bool = true) {
         self.loggingCoordinator = loggingCoordinator
