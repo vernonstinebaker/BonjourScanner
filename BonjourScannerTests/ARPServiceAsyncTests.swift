@@ -16,7 +16,7 @@ struct ARPServiceAsyncTests {
     @Test func testGetMACAsyncRejectsIPv6() async {
         let svc = ARPService()
         do {
-            _ = try await svc.getMACAsync(for: "::1")
+            _ = try await svc.getMAC(for: "::1")
             #expect(false) // should not reach
         } catch BonjourScannerError.macLookupFailed(let ip) {
             #expect(ip == "::1")

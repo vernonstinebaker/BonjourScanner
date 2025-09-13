@@ -206,7 +206,7 @@ class AppModel: ObservableObject {
                     for ip in batch {
                         group.addTask { [arpService, deviceStore, loggingCoordinator] in
                             do {
-                                let result = try await arpService.discoverDeviceAsync(at: ip)
+                                let result = try await arpService.discoverDevice(at: ip)
                                 if let mac = result.mac {
                                     await MainActor.run {
                                         deviceStore.updateDeviceWithARPInfo(ip: ip, mac: mac)

@@ -22,7 +22,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 ## Backlog Status Table
 | Key    | Title                                           | P  | Status      | Owner | Last Update | Notes |
 |--------|-------------------------------------------------|----|-------------|-------|-------------|-------|
-| BJS-1  | Remove Thread.sleep in ARPService               | P0 | pending     |       | -           | Prep: warning cleanup pass (ARP/DeviceStore/OUI) |
+| BJS-1  | Remove Thread.sleep in ARPService               | P0 | in_progress |       | 2025-09-13  | Removing sync APIs; eliminating Thread.sleep use |
 | BJS-2  | Subnet Scan Cancellation (core)                 | P1 | pending     |       | -           | After BJS-1 |
 | BJS-3  | AsyncSequence Device Deltas                     | P1 | pending     |       | -           | After BJS-1 |
 | BJS-4  | DeviceMutation + View Store foundation          | P0 | pending     |       | -           | After BJS-1 |

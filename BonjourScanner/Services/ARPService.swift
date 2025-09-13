@@ -278,52 +278,21 @@ public class ARPService: ARPServiceProtocol {
     // MARK: - MAC Address Operations
 
     /// Attempts to discover a device at the given IP address via ARP
+    @available(*, deprecated, message: "Synchronous API removed; use async discoverDevice instead")
     public func discoverDevice(at ip: String) throws -> (mac: String?, vendor: String?) {
-        // Trigger ARP resolution
-        triggerARPResolution(ip: ip)
-
-        // Wait a moment for ARP resolution
-        Thread.sleep(forTimeInterval: 0.1)
-
-        // Try to get MAC address
-        guard let mac = try getMACFromARP(for: ip) else {
-            throw BonjourScannerError.arpResolutionFailed(ip: ip)
-        }
-
-        // Try to get vendor, but don't fail if lookup fails
-        let vendor = try? getVendorSync(from: mac) // TODO(BJS-6): Replace with async vendor pipeline
-        return (mac: mac, vendor: vendor)
+        // Deprecated synchronous path no longer supported
+        throw BonjourScannerError.arpResolutionFailed(ip: ip)
     }
 
     /// Gets MAC address for an IP address, triggering ARP resolution if needed
+    @available(*, deprecated, message: "Synchronous API removed; use async getMAC instead")
     public func getMAC(for ip: String) throws -> String? {
         guard !ip.contains(":") else {
             throw BonjourScannerError.macLookupFailed(ip: ip)
         }
 
-        // First try to get existing ARP entry
-        if let mac = try getMACFromARP(for: ip) {
-            return mac
-        }
-
-        // If no entry exists, trigger ARP resolution
-        triggerARPResolution(ip: ip)
-
-        // Wait for ARP resolution with multiple attempts and increasing delays
-        let delays: [TimeInterval] = [0.2, 0.5, 1.0]
-        for (index, delay) in delays.enumerated() {
-            Thread.sleep(forTimeInterval: delay)
-            if let mac = try getMACFromARP(for: ip) {
-                return mac
-            }
-
-            // On the second attempt, try a more aggressive ping
-            if index == 1 {
-                triggerARPResolutionAggressive(ip: ip)
-            }
-        }
-
-        return nil
+        // Deprecated synchronous path no longer supported
+        throw BonjourScannerError.macLookupFailed(ip: ip)
     }
 
     /// Triggers ARP resolution by sending a ping to the target IP
@@ -485,11 +454,13 @@ public class ARPService: ARPServiceProtocol {
         try await worker.scanLocalSubnet()
     }
 
-    public func getMACAsync(for ip: String) async throws -> String? {
+    // Renamed: primary async API (formerly getMACAsync)
+    public func getMAC(for ip: String) async throws -> String? {
         try await worker.getMAC(for: ip)
     }
 
-    public func discoverDeviceAsync(at ip: String) async throws -> (mac: String?, vendor: String?) {
+    // Renamed: primary async API (formerly discoverDeviceAsync)
+    public func discoverDevice(at ip: String) async throws -> (mac: String?, vendor: String?) {
         let mac = try await worker.getMAC(for: ip)
         let vendor = try mac.flatMap { try? self.getVendorSync(from: $0) }
         return (mac: mac, vendor: vendor)
