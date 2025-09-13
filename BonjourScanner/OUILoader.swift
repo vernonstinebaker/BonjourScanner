@@ -120,7 +120,6 @@ final class OUILoader {
             let vendor = ouiDictCopy[oui]
             let totalCount = ouiDictCopy.count
 
-            print("DEBUG: OUI lookup - MAC: '\(mac)' -> OUI: '\(oui)' -> Vendor: '\(vendor ?? "NOT FOUND")' (Total OUIs loaded: \(totalCount))")
             completion(vendor)
         }
     }
@@ -141,7 +140,6 @@ final class OUILoader {
             totalCount = ouiDict.count
         }
 
-        print("DEBUG: OUI lookup - MAC: '\(mac)' -> OUI: '\(oui)' -> Vendor: '\(vendor ?? "NOT FOUND")' (Total OUIs loaded: \(totalCount))")
         return vendor
     }
 

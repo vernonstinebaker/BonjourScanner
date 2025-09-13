@@ -28,7 +28,6 @@ class LoggingCoordinator {
     func log(_ message: String) {
         let timestamp = String(format: "%0.3f", Date().timeIntervalSince1970)
         let line = "[\(timestamp)] \(message)"
-        print(line)
 
         Task {
             await logger.log(line)

@@ -36,12 +36,11 @@ struct LoggingService {
                         try data.write(to: logFileURL)
                     }
                 } catch {
-                    print("Failed to write to log file: \(error)")
+                    // Log file write failed - silently ignore to avoid recursion
                 }
             }
 
-            // Also print to console
-            print(timestampedMessage)
+            // Console output removed - logs available via getLogs()
         }
 
         func getLogs() -> [String] {

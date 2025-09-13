@@ -12,7 +12,7 @@ Status
 - Phase 5 — Remove legacy/duplicate layers: COMPLETE (2025-09-13)
 - Phase 6 — SwiftUI wiring and UX polish: COMPLETE (2025-09-13) - ContentView binds to AppModel; pause/resume wired; discovery status shown; device details accessible via tap; build passes
 - Phase 7 — Concurrency safety and performance: COMPLETE (2025-09-13) - Concurrency safety verified; no blocking on main; responsive UI
-- Phase 8 — Logging and diagnostics: PENDING
+- Phase 8 — Logging and diagnostics: COMPLETE (2025-09-13) - Removed ad-hoc prints; logs routed through Logger actor
 - Phase 9 — Tests and CI: COMPLETE (2025-09-13) - Full test suite green; BonjourScannerTests updated to match new APIs
 - Phase 10 — Cleanup and docs: COMPLETE (2025-09-13) - Removed lingering files; project cleaned up
 
@@ -150,6 +150,7 @@ Next session kickoff (actionable checklist)
 - Optionally clean SnapshotStore warnings via nonisolated(unsafe) or a FileIO actor.
 
 Changelog
+- 2025-09-13: Phase 8 COMPLETE — Removed ad-hoc prints from LoggingService, LoggingCoordinator, OUILoader; logs routed through Logger actor.
 - 2025-09-13: Phase 10 COMPLETE — Removed lingering files (PersistenceService, DevicesViewModel, debug_arp, root oui.csv, removed services); project cleaned up.
 - 2025-09-13: Phase 7 and Phase 9 marked COMPLETE; concurrency safety verified; full test suite confirmed green.
 - 2025-09-13: Phase 5 COMPLETE — BonjourService now consumes BonjourBrowser events with resolve dedupe; removed NetworkScanner, UIUpdateCoordinator, OfflineDataManager, NetworkInfoService; full test suite PASS.
