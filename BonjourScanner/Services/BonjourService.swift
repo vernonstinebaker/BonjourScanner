@@ -10,7 +10,6 @@ import Foundation
 class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
     private var deviceStore: DeviceStore!
     private let logger: LoggingService.Logger
-    private let arpService: ARPService
     private let loggingCoordinator: LoggingCoordinator
 
     // Bonjour discovery components
@@ -24,10 +23,8 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
     private var fallbackStarted: Bool = false
 
     init(logger: LoggingService.Logger,
-          arpService: ARPService,
           loggingCoordinator: LoggingCoordinator) {
         self.logger = logger
-        self.arpService = arpService
         self.loggingCoordinator = loggingCoordinator
 
         super.init()
