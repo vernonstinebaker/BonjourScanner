@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var appModel: AppModel
+    // Removed DeviceStore as EnvironmentObject; use AppModel.devices snapshot per PLAN
     @State private var selectedDeviceKey: String? = nil
     @State private var isSearchPresented = false
 
@@ -23,7 +24,7 @@ struct ContentView: View {
         // Apply search filter
         if !searchText.isEmpty {
             let query = searchText.lowercased()
-            result = result.filter { key, device in
+            result = result.filter { _, device in
                 if device.hostname.lowercased().contains(query) { return true }
                 if device.ips.contains(where: { $0.lowercased().contains(query) }) { return true }
                 if device.mac?.lowercased().contains(query) == true { return true }
@@ -177,15 +178,9 @@ struct ContentView: View {
             } else { Text("Device not found") }
         }
         .sheet(isPresented: $isSearchPresented) { searchSheet }
-        .onAppear {
-            // DeviceStore is now the primary data source - no additional setup needed
-        }
+        .onAppear { /* AppModel already drives discovery and snapshots */ }
 
     }
-
-
-
-
 
     private var header: some View {
         HStack(alignment: .top) {
@@ -193,18 +188,6 @@ struct ContentView: View {
                 Text("Network Scanner")
                     .font(.system(size: 44, weight: .bold))
                     .foregroundColor(.white)
-                     // COMMENTED OUT: Network info display disabled for performance
-                     /*
-                     HStack(spacing: 18) {
-                         HStack(spacing: 10) {
-                             Image(systemName: "waveform.path.ecg").foregroundColor(accentGreen)
-                             Text(networkInfo.primaryIPAddress)
-                                 .foregroundColor(.gray)
-                                 .font(.subheadline)
-                                 .monospacedDigit()
-                         }
-                     }
-                     */
 
                       // Status indicators
                       VStack(alignment: .leading, spacing: 6) {
@@ -216,13 +199,21 @@ struct ContentView: View {
                                   .foregroundColor(.gray)
                                   .font(.caption)
                           }
+                          // Bonjour discovery status
+                          HStack(spacing: 6) {
+                              Image(systemName: "dot.radiowaves.left.and.right")
+                                  .foregroundColor(accentGreen)
+                              Text(appModel.bonjourService.getDiscoveryStatus())
+                                  .foregroundColor(.gray)
+                                  .font(.caption2)
+                                  .lineLimit(1)
+                                  .truncationMode(.tail)
+                          }
                       }
 
                       // Control buttons row
                       HStack(spacing: 12) {
-                          Button(action: {
-                              appModel.togglePauseResume()
-                          }) {
+                          Button(action: { appModel.togglePauseResume() }) {
                               Label(appModel.isPaused ? "Resume" : "Pause", systemImage: appModel.isPaused ? "play.fill" : "pause.fill")
                                   .font(.caption.weight(.semibold))
                                   .padding(.horizontal, 12).padding(.vertical, 6)
@@ -231,9 +222,7 @@ struct ContentView: View {
                                   .clipShape(Capsule())
                           }
                           .buttonStyle(.plain)
-                          Button(action: {
-                              appModel.refresh()
-                          }) {
+                          Button(action: { appModel.refresh() }) {
                               Label("Refresh", systemImage: "arrow.clockwise")
                                   .font(.caption.weight(.semibold))
                                   .padding(.horizontal, 12).padding(.vertical, 6)
@@ -242,9 +231,7 @@ struct ContentView: View {
                                   .clipShape(Capsule())
                           }
                           .buttonStyle(.plain)
-                          Button(action: {
-                              appModel.saveOfflineData()
-                          }) {
+                          Button(action: { appModel.saveOfflineData() }) {
                               Label("Save", systemImage: "icloud.and.arrow.up")
                                   .font(.caption.weight(.semibold))
                                   .padding(.horizontal, 12).padding(.vertical, 6)
@@ -253,6 +240,7 @@ struct ContentView: View {
                                   .clipShape(Capsule())
                           }
                            .buttonStyle(.plain)
+
                        }
              }
              Spacer()
@@ -308,9 +296,7 @@ struct ContentView: View {
                         if !availableDeviceTypes.isEmpty {
                             Menu {
                                 ForEach(availableDeviceTypes, id: \.self) { type in
-                                    Button(type) {
-                                        selectedDeviceType = selectedDeviceType == type ? nil : type
-                                    }
+                                    Button(type) { selectedDeviceType = selectedDeviceType == type ? nil : type }
                                 }
                             } label: {
                                 Label(selectedDeviceType ?? "Device Type", systemImage: "desktopcomputer")
@@ -325,9 +311,7 @@ struct ContentView: View {
                         if !availableVendors.isEmpty {
                             Menu {
                                 ForEach(availableVendors, id: \.self) { vendor in
-                                    Button(vendor) {
-                                        selectedVendor = selectedVendor == vendor ? nil : vendor
-                                    }
+                                    Button(vendor) { selectedVendor = selectedVendor == vendor ? nil : vendor }
                                 }
                             } label: {
                                 Label(selectedVendor ?? "Vendor", systemImage: "building.2")
@@ -364,23 +348,19 @@ struct ContentView: View {
                                       if let type = device.deviceType { Text(type).font(.caption2).foregroundColor(.secondary) }
                                   }
                                   Spacer()
-                                  if let vendor = device.vendor {
-                                      Text(vendor).font(.caption).foregroundColor(.secondary)
-                                  }
+                                  if let vendor = device.vendor { Text(vendor).font(.caption).foregroundColor(.secondary) }
                               }
                               .contentShape(Rectangle())
                               .onTapGesture {
                                   isSearchPresented = false
                                   DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { selectedDeviceKey = key }
-         }
-     }
+                              }
+                          }
+                      }
                  }
-             }
             }
             .navigationTitle("Search & Filter")
-            .toolbar {
-                ToolbarItem(placement: .automatic) { Button("Done") { isSearchPresented = false } }
-            }
+            .toolbar { ToolbarItem(placement: .automatic) { Button("Done") { isSearchPresented = false } } }
         }
     }
 }
@@ -536,9 +516,7 @@ fileprivate struct DeviceDetailView: View {
         self._viewModel = StateObject(wrappedValue: DeviceDetailViewModel(deviceStore: deviceStore, deviceKey: deviceKey, initialDevice: device))
     }
 
-    private var currentDevice: Device? {
-        deviceStore.devices[deviceKey]
-    }
+    private var currentDevice: Device? { deviceStore.devices[deviceKey] }
 
     var body: some View {
         NavigationStack {
@@ -554,15 +532,11 @@ fileprivate struct DeviceDetailView: View {
                 .padding()
             }
             .navigationTitle("Device Details")
-            .toolbar {
-                ToolbarItem(placement: .automatic) { Button("Close", action: dismissAction) }
-            }
+            .toolbar { ToolbarItem(placement: .automatic) { Button("Close", action: dismissAction) } }
         }
     }
 
-    private var device: Device {
-        viewModel.device
-    }
+    private var device: Device { viewModel.device }
 
     private var header: some View {
         HStack(spacing: 14) {

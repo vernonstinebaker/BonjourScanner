@@ -40,6 +40,9 @@ class AppModel: ObservableObject {
         )
         self.classificationService.updateDeviceStore(deviceStore)
 
+        // Sync devices from deviceStore (single subscription)
+        // Removed duplicate subscription further below
+
         // Bonjour
         self.bonjourService = BonjourService(
             logger: logger,
@@ -53,11 +56,10 @@ class AppModel: ObservableObject {
             self?.debugLog = logs
         }
 
-        // Publish device snapshots for SwiftUI
+        // Publish device snapshots for SwiftUI (primary subscription)
         deviceStore.$devices
-            .sink { [weak self] snapshot in
-                self?.devices = snapshot
-            }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] snapshot in self?.devices = snapshot }
             .store(in: &cancellables)
 
         // iCloud change notifications (throttled/no-op for now)

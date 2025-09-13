@@ -41,6 +41,12 @@ public final class BonjourBrowser: NSObject, NetServiceBrowserDelegate {
         super.init()
     }
 
+    // Legacy test compatibility initializer (ignored flag)
+    public convenience init(enableSystemBrowsing: Bool) {
+        self.init()
+        // Parameter retained for backward-compatible tests; start() controls browsing.
+    }
+
     /// Returns the event stream for consumers
     public func events() -> AsyncStream<Event> { stream }
 

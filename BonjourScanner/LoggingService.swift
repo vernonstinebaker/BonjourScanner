@@ -26,6 +26,9 @@ struct LoggingService {
                 logs.removeFirst(logs.count - maxSize)
             }
 
+            // Console output
+            print(timestampedMessage)
+
             // Also write to file
             if let logFileURL = logFileURL {
                 do {
@@ -42,8 +45,6 @@ struct LoggingService {
                     // Log file write failed - silently ignore to avoid recursion
                 }
             }
-
-            // Console output removed - logs available via getLogs()
         }
 
         func getLogs() -> [String] {

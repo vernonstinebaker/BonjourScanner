@@ -9,7 +9,7 @@ private struct DeviceSnapshotPayload: Codable {
     let metadata: [String: String]
 }
 
-// File-scope helpers to perform blocking I/O off the main actor
+// File-scope helpers (MainActor isolated due to default isolation)
 private func writeSnapshot(to url: URL, devices: [String: Device], metadata: [String: String]) throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted]
@@ -64,23 +64,11 @@ enum DeviceSnapshotStore {
 
         // MARK: - Async wrappers (off-main I/O)
         func saveAsync(devices: [String: Device], metadata: [String: String] = [:]) async throws {
-            let url = snapshotURL // capture on MainActor, then hop to background
-            try await withCheckedThrowingContinuation { cont in
-                DispatchQueue.global(qos: .utility).async {
-                    do { try writeSnapshot(to: url, devices: devices, metadata: metadata); cont.resume() }
-                    catch { cont.resume(throwing: error) }
-                }
-            }
+            try writeSnapshot(to: snapshotURL, devices: devices, metadata: metadata)
         }
 
         func loadAsync() async throws -> [String: Device]? {
-            let url = snapshotURL
-            return try await withCheckedThrowingContinuation { cont in
-                DispatchQueue.global(qos: .utility).async {
-                    do { let result = try readSnapshot(from: url); cont.resume(returning: result) }
-                    catch { cont.resume(throwing: error) }
-                }
-            }
+            try readSnapshot(from: snapshotURL)
         }
     }
 }

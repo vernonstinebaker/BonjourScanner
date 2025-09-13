@@ -185,8 +185,30 @@ class BonjourService: NSObject, NetServiceDelegate {
         let errorCode = errorDict[NetService.errorCode] ?? NSNumber(value: -1)
         loggingCoordinator.log("⚠️ Failed to resolve service \(service.name): \(errorCode)")
     }
-
+    
+    // MARK: - Test Hooks
+    #if DEBUG
+    /// Simulate a resolved service (used by existing tests prior to stream refactor)
+    func __test_simulateResolved(name: String, type: String, domain: String, host: String, ips: [String], port: Int) {
+        // Build a NetService object to leverage existing resolution code path minimally
+        // Instead of fully mocking addresses, directly update device store.
+        let serviceInfo = ServiceInfo(name: name, port: port, type: type.replacingOccurrences(of: ".local.", with: ""))
+        Task {
+            deviceStore.updateDeviceWithBonjourInfo(
+                key: host,
+                hostname: host,
+                ips: Set(ips),
+                services: [serviceInfo]
+            )
+            loggingCoordinator.log("🧪 Test simulate resolved: \(name) -> \(host):\(port) (")
+        }
+    }
+    #endif
+    
     // MARK: - Helper Methods
+    #if DEBUG
+    func __test_getInFlightCount() -> Int { inFlightResolveKeys.count }
+    #endif
 
     /// Selects the best network IP for device identification
     private func selectBestNetworkIP(from ips: Set<String>) -> String? {

@@ -8,6 +8,7 @@ class DeviceStore: ObservableObject {
 
     private let loggingCoordinator: LoggingCoordinator
     private let classificationService: DeviceClassificationService
+    private let repository = DeviceRepository.Repository() // Single source of truth (actor)
 
     init(loggingCoordinator: LoggingCoordinator, classificationService: DeviceClassificationService, loadFromICloud: Bool = true) {
         self.loggingCoordinator = loggingCoordinator
@@ -32,7 +33,7 @@ class DeviceStore: ObservableObject {
         if let offlineDevices = kvStore.loadDevices() {
             loggingCoordinator.log("📥 DeviceStore: Loaded \(offlineDevices.count) devices from iCloud")
 
-            // Merge offline devices into current store
+            // Merge offline devices into current store (writes through repository)
             mergeOfflineDevices(offlineDevices)
 
             loggingCoordinator.log("📥 DeviceStore: Successfully loaded and merged \(offlineDevices.count) devices")
@@ -43,14 +44,18 @@ class DeviceStore: ObservableObject {
 
     // MARK: - Device Operations
 
-    /// Gets a specific device by key
+    /// Gets a specific device by key (from current snapshot)
     func getDevice(key: String) -> Device? {
         devices[key]
     }
 
-    /// Updates or inserts a device
+    /// Updates or inserts a device (writes to repository; refreshes snapshot)
     func updateDevice(key: String, device: Device) {
-        devices[key] = device
+        Task { [repository] in
+            await repository.updateDevice(key: key, device: device)
+            let snapshot = await repository.getDevices()
+            await MainActor.run { self.devices = snapshot }
+        }
 
         // Apply classification after device update
         Task {
@@ -64,12 +69,20 @@ class DeviceStore: ObservableObject {
 
     /// Removes a device
     func removeDevice(key: String) {
-        devices.removeValue(forKey: key)
+        Task { [repository] in
+            await repository.removeDevice(key: key)
+            let snapshot = await repository.getDevices()
+            await MainActor.run { self.devices = snapshot }
+        }
     }
 
     /// Clears all devices
     func clear() {
-        devices.removeAll()
+        Task { [repository] in
+            await repository.clear()
+            let snapshot = await repository.getDevices()
+            await MainActor.run { self.devices = snapshot }
+        }
     }
 
     // MARK: - ARP Integration
@@ -78,7 +91,7 @@ class DeviceStore: ObservableObject {
     func updateDeviceWithARPInfo(ip: String, mac: String) {
         loggingCoordinator.log("🔍 updateDeviceWithARPInfo called for IP: \(ip), MAC: \(mac)")
 
-        // Find existing device by IP
+        // Use current snapshot to compute changes
         if let existingKey = findDeviceKeyByIP(ip) {
             loggingCoordinator.log("🔗 Found existing device for IP \(ip): \(existingKey)")
             guard var existingDevice = devices[existingKey] else { return }
@@ -218,8 +231,8 @@ class DeviceStore: ObservableObject {
 
                 // Preserve firstSeen date (keep the earlier one)
                 if let offlineFirstSeen = offlineDevice.firstSeen,
-                    let existingFirstSeen = existingDevice.firstSeen,
-                    offlineFirstSeen < existingFirstSeen {
+                   let existingFirstSeen = existingDevice.firstSeen,
+                   offlineFirstSeen < existingFirstSeen {
                     mergedDevice.firstSeen = offlineFirstSeen
                 } else if offlineDevice.firstSeen != nil && existingDevice.firstSeen == nil {
                     mergedDevice.firstSeen = offlineDevice.firstSeen
@@ -243,7 +256,6 @@ class DeviceStore: ObservableObject {
 
             } else {
                 // Add offline device that doesn't exist locally
-                // Clear lastSeen for offline devices so they appear offline until confirmed
                 var offlineDeviceCopy = offlineDevice
                 offlineDeviceCopy.lastSeen = nil
                 updateDevice(key: key, device: offlineDeviceCopy)
@@ -258,7 +270,7 @@ class DeviceStore: ObservableObject {
 
     // MARK: - Query Operations
 
-    /// Finds device by IP address
+    /// Finds device by IP address (from snapshot)
     func findDeviceByIP(_ ip: String) -> (key: String, device: Device)? {
         if let key = findDeviceKeyByIP(ip), let device = devices[key] {
             return (key, device)
@@ -266,7 +278,7 @@ class DeviceStore: ObservableObject {
         return nil
     }
 
-    /// Checks if device exists
+    /// Checks if device exists (from snapshot)
     func contains(key: String) -> Bool {
         devices[key] != nil
     }

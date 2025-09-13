@@ -4,13 +4,13 @@
 import Foundation
 
 /// Method used to discover the device
-public enum DiscoveryMethod: String, Codable {
+public enum DiscoveryMethod: String, Codable, Sendable {
     case bonjour = "Bonjour"
     case arp = "ARP"
 }
 
 /// Represents a discovered network device
-public struct Device: Codable, Equatable {
+public struct Device: Codable, Equatable, Sendable {
     public var hostname: String
     public var ips: Set<String>
     public var services: Set<ServiceInfo>
@@ -89,7 +89,7 @@ public struct Device: Codable, Equatable {
 }
 
 /// Confidence level for device type classification
-public enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible, Codable {
+public enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible, Codable, Sendable {
     case unknown = 0, low = 1, medium = 2, high = 3
 
     public static func < (lhs: DeviceTypeConfidence, rhs: DeviceTypeConfidence) -> Bool {
@@ -102,7 +102,7 @@ public enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible, Coda
 }
 
 /// Result of device classification
-public struct Classification: Codable {
+public struct Classification: Codable, Sendable {
     public let type: String?
     public let confidence: DeviceTypeConfidence
     public let reason: String

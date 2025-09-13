@@ -118,8 +118,6 @@ final class OUILoader {
         let ouiDictCopy = ouiDict // Capture ouiDict before entering the closure
         queue.async {
             let vendor = ouiDictCopy[oui]
-            let totalCount = ouiDictCopy.count
-
             completion(vendor)
         }
     }
@@ -132,12 +130,10 @@ final class OUILoader {
         let oui = mac.replacingOccurrences(of: ":", with: "").prefix(6).uppercased()
 
         var vendor: String?
-        var totalCount: Int = 0
 
         // Use serial queue for thread-safe access
         queue.sync {
             vendor = ouiDict[oui]
-            totalCount = ouiDict.count
         }
 
         return vendor

@@ -291,7 +291,7 @@ public class ARPService: ARPServiceProtocol {
         }
 
         // Try to get vendor, but don't fail if lookup fails
-        let vendor = try? getVendorSync(from: mac)
+        let vendor = try? getVendorSync(from: mac) // TODO(BJS-6): Replace with async vendor pipeline
         return (mac: mac, vendor: vendor)
     }
 
