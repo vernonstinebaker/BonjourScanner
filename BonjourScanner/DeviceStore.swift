@@ -34,6 +34,7 @@ class DeviceStore: ObservableObject {
     private var classificationCoordinator: ClassificationDedupeCoordinator?
     private let repository = DeviceRepository.Repository() // Single source of truth (actor)
     private var mutationBridgeCancellable: AnyCancellable? // Retains sink bridging Combine -> AsyncStream
+    private var repositoryMutationTask: Task<Void, Never>? = nil
 
     init(loggingCoordinator: LoggingCoordinator, classificationService: DeviceClassificationService, loadFromICloud: Bool = true) {
         self.loggingCoordinator = loggingCoordinator
@@ -42,6 +43,16 @@ class DeviceStore: ObservableObject {
 
         // Prime mutation stream early so any mutations during init (offline loads) are captured
         _ = mutationStream
+
+        // Bridge repository mutation stream into local subject
+        repositoryMutationTask = Task { [weak self, repository] in
+            guard let self else { return }
+            for await mutation in repository.mutations {
+                await MainActor.run { [weak self] in
+                    self?.mutationSubject.send(mutation)
+                }
+            }
+        }
 
         // Load devices from iCloud KV store at initialization (optional)
         if loadFromICloud {
@@ -82,7 +93,7 @@ class DeviceStore: ObservableObject {
     func updateDevice(key: String, device: Device, classify: Bool = true) {
         let isCreate = devices[key] == nil
         devices[key] = device
-        mutationSubject.send(isCreate ? .create(key: key, device: device) : .update(key: key, device: device))
+        // Repository will emit mutation which we bridge back; no direct send here
         Task { [repository] in
             await repository.updateDevice(key: key, device: device)
         }
@@ -104,7 +115,6 @@ class DeviceStore: ObservableObject {
     /// Removes a device (incremental; no full repository snapshot reload)
     func removeDevice(key: String) {
         devices.removeValue(forKey: key)
-        mutationSubject.send(.remove(key: key))
         Task { [repository] in
             await repository.removeDevice(key: key)
         }
@@ -113,7 +123,6 @@ class DeviceStore: ObservableObject {
     /// Clears all devices (incremental; no full repository snapshot reload)
     func clear() {
         devices.removeAll()
-        mutationSubject.send(.clear)
         Task { [repository] in
             await repository.clear()
         }
