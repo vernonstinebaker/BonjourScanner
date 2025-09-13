@@ -30,18 +30,24 @@ protocol ARPServiceProtocol: IPAddressResolver, MACAddressResolver, DeviceDiscov
 /// Handles network scanning operations including ARP, MAC lookup, and subnet discovery
 public class ARPService: ARPServiceProtocol {
     private let ouiLoader = OUILoader()
-    private let worker: ARPWorker
+     private let worker: ARPWorker
+     private let simulatedSubnetIPs: [String]?
+     private let simulatedDiscover: ((String) async throws -> (String?, String?))?
 
     // Performance optimization: cache for expensive operations
     private var localIPCache: (ip: String, timestamp: Date)?
     private var subnetCache: [String: (ips: [String], timestamp: Date)] = [:]
 
-    public init() {
+    public init(simulatedSubnetIPs: [String]? = nil, simulatedDiscover: ((String) async throws -> (String?, String?))? = nil) {
         self.worker = ARPWorker()
+        self.simulatedSubnetIPs = simulatedSubnetIPs
+        self.simulatedDiscover = simulatedDiscover
     }
 
     init(worker: ARPWorker) {
         self.worker = worker
+        self.simulatedSubnetIPs = nil
+        self.simulatedDiscover = nil
     }
 
     // MARK: - ARP Table Structures
@@ -451,7 +457,8 @@ public class ARPService: ARPServiceProtocol {
     }
 
     public func scanLocalSubnetAsync() async throws -> [String] {
-        try await worker.scanLocalSubnet()
+        if let ips = simulatedSubnetIPs { return ips }
+        return try await worker.scanLocalSubnet()
     }
 
     // Renamed: primary async API (formerly getMACAsync)
@@ -463,6 +470,10 @@ public class ARPService: ARPServiceProtocol {
     public func cancelActiveARPProcesses() async { await worker.cancelActiveProcesses() }
 
     public func discoverDevice(at ip: String) async throws -> (mac: String?, vendor: String?) {
+        if let simulatedDiscover = simulatedDiscover {
+            let (mac, vendor) = try await simulatedDiscover(ip)
+            return (mac: mac, vendor: vendor)
+        }
         let mac = try await worker.getMAC(for: ip)
         let vendor = try mac.flatMap { try? self.getVendorSync(from: $0) }
         return (mac: mac, vendor: vendor)

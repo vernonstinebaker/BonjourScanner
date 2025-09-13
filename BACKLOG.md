@@ -23,9 +23,9 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | Key    | Title                                           | P  | Status      | Owner | Last Update | Notes |
 |--------|-------------------------------------------------|----|-------------|-------|-------------|-------|
 | BJS-1  | Remove Thread.sleep in ARPService               | P0 | done        |       | 2025-09-13  | Completed: async-only ARP APIs, removed Thread.sleep |
-| BJS-2  | Subnet Scan Cancellation (core)                 | P1 | in_progress |       | 2025-09-13  | Process tracking + Task cancellation added |
-| BJS-3  | AsyncSequence Device Deltas                     | P1 | pending     |       | -           | After BJS-1 |
+| BJS-2  | Subnet Scan Cancellation (core)                 | P1 | done        |       | 2025-09-13  | Core + cancellation test scaffolding added |
 | BJS-4  | DeviceMutation + View Store foundation          | P0 | pending     |       | -           | After BJS-1 |
+| BJS-3  | AsyncSequence Device Deltas                     | P1 | pending     |       | -           | After BJS-4 |
 | BJS-5  | Classification dedupe coordinator               | P1 | pending     |       | -           | After BJS-4 |
 | BJS-6  | Async vendor lookup pipeline                    | P2 | pending     |       | -           |         |
 | BJS-7  | Log level system                                | P1 | pending     |       | -           | Before metrics/log batching |
@@ -34,7 +34,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-10 | IP heuristics centralization                    | P1 | pending     |       | -           | Before BJS-18 |
 | BJS-11 | Service label compiler                          | P2 | pending     |       | -           |         |
 | BJS-12 | BonjourService resolve path tests               | P1 | pending     |       | -           |         |
-| BJS-13 | Subnet scan cancellation test                   | P1 | pending     |       | -           | After BJS-2 |
+| BJS-13 | Subnet scan cancellation test                   | P1 | in_progress |       | 2025-09-13  | Test scaffold added (currently disabled behind SUBNET_CANCEL_TEST_ENABLED) |
 | BJS-14 | Offline merge integrity tests                   | P2 | pending     |       | -           |         |
 | BJS-15 | Performance baseline tests                      | P2 | pending     |       | -           |         |
 | BJS-16 | ContentView modularization                      | P2 | pending     |       | -           |         |
@@ -165,9 +165,9 @@ Tasks: 25A identify obsolete code paths, 25B design mutation test harness, 25C i
 
 ---
 ## Dependencies (Simplified)
-- BJS-1 → BJS-2, BJS-3, BJS-4
+- BJS-1 → BJS-2, BJS-4, BJS-3
+- BJS-4 → BJS-3, BJS-5, BJS-25
 - BJS-3 → BJS-25
-- BJS-4 → BJS-5, BJS-25
 - BJS-7 → BJS-8, BJS-9, BJS-22
 - BJS-10 → BJS-18
 - BJS-2 → BJS-13

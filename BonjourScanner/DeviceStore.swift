@@ -51,6 +51,8 @@ class DeviceStore: ObservableObject {
 
     /// Updates or inserts a device (writes to repository; refreshes snapshot)
     func updateDevice(key: String, device: Device) {
+        // Immediate optimistic update for test determinism
+        devices[key] = device
         Task { [repository] in
             await repository.updateDevice(key: key, device: device)
             let snapshot = await repository.getDevices()
@@ -69,6 +71,8 @@ class DeviceStore: ObservableObject {
 
     /// Removes a device
     func removeDevice(key: String) {
+        // Immediate optimistic removal for test determinism
+        devices.removeValue(forKey: key)
         Task { [repository] in
             await repository.removeDevice(key: key)
             let snapshot = await repository.getDevices()
@@ -78,6 +82,8 @@ class DeviceStore: ObservableObject {
 
     /// Clears all devices
     func clear() {
+        // Immediate optimistic clear for test determinism
+        devices.removeAll()
         Task { [repository] in
             await repository.clear()
             let snapshot = await repository.getDevices()

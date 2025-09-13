@@ -21,14 +21,14 @@ class AppModel: ObservableObject {
 
     private var cancellables = Set<AnyCancellable>()
 
-    init(loadFromICloud: Bool = true) {
+    init(loadFromICloud: Bool = true, arpService: ARPService? = nil) {
         // Logging
         self.logger = LoggingService.Logger(maxSize: 400)
         self.loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
 
         // Services
         self.kvStore = ICloudKeyValueStore.shared
-        self.arpService = ARPService()
+        self.arpService = arpService ?? ARPService()
         self.classificationService = DeviceClassificationService(repository: nil)
         self.snapshotStore = DeviceSnapshotStore.Store()
 
@@ -171,7 +171,7 @@ class AppModel: ObservableObject {
         }
     }
 
-    private func performARPScan() async {
+    func performARPScan() async {
         loggingCoordinator.log("🔍 PHASE 2: Performing ARP network scan")
         let arpTable = arpService.getARPTable()
         loggingCoordinator.log("📋 Found \(arpTable.count) devices in ARP table")
