@@ -14,7 +14,7 @@ Status
 - Phase 7 — Concurrency safety and performance: COMPLETE (2025-09-13) - Concurrency safety verified; no blocking on main; responsive UI
 - Phase 8 — Logging and diagnostics: PENDING
 - Phase 9 — Tests and CI: COMPLETE (2025-09-13) - Full test suite green; BonjourScannerTests updated to match new APIs
-- Phase 10 — Cleanup and docs: PENDING
+- Phase 10 — Cleanup and docs: COMPLETE (2025-09-13) - Removed lingering files; project cleaned up
 
 Assessment Notes (2025-09-13)
 - Architecture: Option A (AppModel orchestrator) is implemented and aligned with PLAN. No major drift detected post-file restoration.
@@ -150,6 +150,7 @@ Next session kickoff (actionable checklist)
 - Optionally clean SnapshotStore warnings via nonisolated(unsafe) or a FileIO actor.
 
 Changelog
+- 2025-09-13: Phase 10 COMPLETE — Removed lingering files (PersistenceService, DevicesViewModel, debug_arp, root oui.csv, removed services); project cleaned up.
 - 2025-09-13: Phase 7 and Phase 9 marked COMPLETE; concurrency safety verified; full test suite confirmed green.
 - 2025-09-13: Phase 5 COMPLETE — BonjourService now consumes BonjourBrowser events with resolve dedupe; removed NetworkScanner, UIUpdateCoordinator, OfflineDataManager, NetworkInfoService; full test suite PASS.
 - 2025-09-13: Phase 4 COMPLETE — unified persistence wired; DeviceSnapshotStore async wrappers; AppModel saves/loads with local fallback; added SnapshotStoreTests; full test suite PASS.
