@@ -16,7 +16,6 @@ struct BonjourScannerApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(appModel)
-                .environmentObject(appModel.deviceStore)
                 .task { appModel.start() }
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in

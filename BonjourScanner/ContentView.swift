@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var appModel: AppModel
-    @EnvironmentObject private var deviceStore: DeviceStore  // Primary data source as recommended
     @State private var selectedDeviceKey: String? = nil
     @State private var isSearchPresented = false
 
@@ -19,7 +18,7 @@ struct ContentView: View {
 
     // MARK: - Computed Properties for Filtering
     private var filteredDevices: [String: Device] {
-        var result = deviceStore.devices
+        var result = appModel.devices
 
         // Apply search filter
         if !searchText.isEmpty {
@@ -61,17 +60,17 @@ struct ContentView: View {
     }
 
     private var availableDeviceTypes: [String] {
-        Set(deviceStore.devices.values.compactMap { $0.deviceType }).sorted()
+        Set(appModel.devices.values.compactMap { $0.deviceType }).sorted()
     }
 
     private var availableVendors: [String] {
-        Set(deviceStore.devices.values.compactMap { $0.vendor }).sorted()
+        Set(appModel.devices.values.compactMap { $0.vendor }).sorted()
     }
 
-    private var deviceCount: Int { deviceStore.devices.count }
-    private var onlineCount: Int { deviceStore.devices.values.filter { $0.isOnline }.count }
+    private var deviceCount: Int { appModel.devices.count }
+    private var onlineCount: Int { appModel.devices.values.filter { $0.isOnline }.count }
     private var serviceCount: Int {
-        deviceStore.devices.values.reduce(0) { partial, device in
+        appModel.devices.values.reduce(0) { partial, device in
             let uniqueNames = Set(device.services.map { $0.displayName })
             return partial + uniqueNames.count
         }
@@ -173,8 +172,8 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: Binding(get: { selectedDeviceKey != nil }, set: { if !$0 { selectedDeviceKey = nil } })) {
-            if let key = selectedDeviceKey, let device = deviceStore.devices[key] {
-                DeviceDetailView(deviceStore: deviceStore, deviceKey: key, device: device, dismissAction: { selectedDeviceKey = nil })
+            if let key = selectedDeviceKey, let device = appModel.devices[key] {
+                DeviceDetailView(deviceStore: appModel.deviceStore, deviceKey: key, device: device, dismissAction: { selectedDeviceKey = nil })
             } else { Text("Device not found") }
         }
         .sheet(isPresented: $isSearchPresented) { searchSheet }
