@@ -182,8 +182,20 @@ class AppModel: ObservableObject {
             loggingCoordinator.log("✅ Processed ARP entry: \(ip)")
         }
 
-        // Start subnet scanning in background (non-blocking)
-        Task { await performSubnetScan() }
+        // Start subnet scanning in background (non-blocking). Cancel any existing first.
+        activeSubnetScanTask?.cancel()
+        activeSubnetScanTask = Task { [weak self] in
+            await self?.performSubnetScan()
+        }
+    }
+
+    private var activeSubnetScanTask: Task<Void, Never>? = nil
+
+    func cancelSubnetScan() {
+        loggingCoordinator.log("🛑 Cancelling subnet scan (requested)")
+        activeSubnetScanTask?.cancel()
+        activeSubnetScanTask = nil
+        Task { await arpService.cancelActiveARPProcesses() }
     }
 
     private func performSubnetScan() async {
@@ -197,6 +209,10 @@ class AppModel: ObservableObject {
             let maxBatches = 5
 
             for (batchIndex, batch) in subnetIPs.chunked(into: batchSize).enumerated() {
+                if Task.isCancelled {
+                    loggingCoordinator.log("🛑 Subnet scan cancelled before batch \(batchIndex)")
+                    break
+                }
                 if batchIndex >= maxBatches {
                     loggingCoordinator.log("⏹️ Subnet scan limited to \(maxBatches * batchSize) IPs")
                     break
@@ -205,8 +221,10 @@ class AppModel: ObservableObject {
                 await withTaskGroup(of: Void.self) { group in
                     for ip in batch {
                         group.addTask { [arpService, deviceStore, loggingCoordinator] in
+                            if Task.isCancelled { return }
                             do {
                                 let result = try await arpService.discoverDevice(at: ip)
+                                if Task.isCancelled { return }
                                 if let mac = result.mac {
                                     await MainActor.run {
                                         deviceStore.updateDeviceWithARPInfo(ip: ip, mac: mac)
@@ -220,10 +238,19 @@ class AppModel: ObservableObject {
                     await group.waitForAll()
                 }
 
+                // Short delay between batches; cancel responsive
                 try await Task.sleep(nanoseconds: 100_000_000)
+                if Task.isCancelled {
+                    loggingCoordinator.log("🛑 Subnet scan cancelled after batch \(batchIndex)")
+                    break
+                }
             }
 
-            loggingCoordinator.log("✅ Subnet scan completed")
+            if Task.isCancelled {
+                loggingCoordinator.log("⏹️ Subnet scan terminated early (cancelled)")
+            } else {
+                loggingCoordinator.log("✅ Subnet scan completed")
+            }
         } catch {
             loggingCoordinator.log("⚠️ Subnet scan failed: \(error.localizedDescription)")
         }

@@ -460,6 +460,8 @@ public class ARPService: ARPServiceProtocol {
     }
 
     // Renamed: primary async API (formerly discoverDeviceAsync)
+    public func cancelActiveARPProcesses() async { await worker.cancelActiveProcesses() }
+
     public func discoverDevice(at ip: String) async throws -> (mac: String?, vendor: String?) {
         let mac = try await worker.getMAC(for: ip)
         let vendor = try mac.flatMap { try? self.getVendorSync(from: $0) }

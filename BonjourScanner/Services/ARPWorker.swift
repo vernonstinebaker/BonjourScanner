@@ -5,6 +5,30 @@ import Foundation
 import Darwin
 
 actor ARPWorker {
+#if os(macOS)
+    private var activeProcesses: [ObjectIdentifier: Process] = [:]
+
+    private func track(_ proc: Process) {
+        activeProcesses[ObjectIdentifier(proc)] = proc
+        proc.terminationHandler = { [weak self] p in
+            Task { await self?.processDidTerminate(p) }
+        }
+    }
+
+    private func processDidTerminate(_ proc: Process) {
+        activeProcesses.removeValue(forKey: ObjectIdentifier(proc))
+    }
+
+    func cancelActiveProcesses() {
+        let processes = activeProcesses.values
+        for p in processes {
+            if p.isRunning { p.terminate() }
+        }
+        activeProcesses.removeAll()
+    }
+#else
+    func cancelActiveProcesses() { }
+#endif
     // MARK: - Internal models
     private struct IPv4Address: Hashable, CustomStringConvertible {
         var octets: [UInt8]
@@ -220,6 +244,7 @@ actor ARPWorker {
         proc.arguments = ["-c", "1", "-W", "500", ip]
         proc.standardOutput = Pipe()
         proc.standardError = Pipe()
+        track(proc)
         try? proc.run()
         #endif
     }
@@ -231,6 +256,7 @@ actor ARPWorker {
         proc1.arguments = ["-c", "3", "-W", "200", ip]
         proc1.standardOutput = Pipe()
         proc1.standardError = Pipe()
+        track(proc1)
         try? proc1.run()
 
         let proc2 = Process()
@@ -238,6 +264,7 @@ actor ARPWorker {
         proc2.arguments = ["-c", "2", "-w", "1", ip]
         proc2.standardOutput = Pipe()
         proc2.standardError = Pipe()
+        track(proc2)
         try? proc2.run()
         #endif
     }
