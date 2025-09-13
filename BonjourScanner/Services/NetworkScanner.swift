@@ -1,3 +1,4 @@
+#if false
 //
 //  NetworkScanner.swift
 //  BonjourScanner
@@ -118,3 +119,4 @@ class NetworkScanner {
         }
     }
 }
+#endif
