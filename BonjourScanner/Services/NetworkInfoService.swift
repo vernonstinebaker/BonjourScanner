@@ -22,6 +22,7 @@ import Darwin
 /// macOS: Uses CoreWLAN and airport command for Wi‑Fi SSID.
 /// iOS: SSID generally unavailable without special entitlements.
 /// Falls back gracefully and updates periodically and on path changes.
+#if false
 final class NetworkInfoService: ObservableObject {
     @Published var ssid: String = "—"
     @Published var primaryIPAddress: String = "—"
@@ -582,3 +583,4 @@ final class NetworkInfoService: ObservableObject {
         return false
     }
 }
+#endif
