@@ -71,6 +71,9 @@ class DeviceClassificationService: DeviceClassificationServiceProtocol {
                 updatedDevice.deviceTypeConfidence = classification.confidence
                 updatedDevice.classificationReason = classification.reason
                 deviceStore.updateDevice(key: key, device: updatedDevice)
+                if let type = updatedDevice.deviceType, let reason = updatedDevice.classificationReason {
+                    deviceStore.emitClassificationMutation(key: key, deviceType: type, confidence: updatedDevice.deviceTypeConfidence, reason: reason)
+                }
             }
         }
     }

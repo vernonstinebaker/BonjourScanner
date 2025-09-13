@@ -6,6 +6,23 @@ import Combine
 class DeviceStore: ObservableObject {
     @Published var devices: [String: Device] = [:]
 
+    // Mutation stream (bridge until full migration): AsyncStream + Combine passthrough
+    private let mutationSubject = PassthroughSubject<DeviceMutation, Never>()
+    var mutationPublisher: AnyPublisher<DeviceMutation, Never> { mutationSubject.eraseToAnyPublisher() }
+    func emitClassificationMutation(key: String, deviceType: String?, confidence: DeviceTypeConfidence, reason: String) {
+        mutationSubject.send(.classificationUpdated(key: key, deviceType: deviceType, confidence: confidence, reason: reason))
+    }
+    private(set) lazy var mutationStream: AsyncStream<DeviceMutation> = {
+        AsyncStream { continuation in
+            let cancellable = mutationPublisher.sink { mutation in
+                continuation.yield(mutation)
+            }
+            continuation.onTermination = { _ in
+                cancellable.cancel()
+            }
+        }
+    }()
+
     private let loggingCoordinator: LoggingCoordinator
     private let classificationService: DeviceClassificationService
     private let repository = DeviceRepository.Repository() // Single source of truth (actor)
@@ -52,7 +69,9 @@ class DeviceStore: ObservableObject {
     /// Updates or inserts a device (writes to repository; refreshes snapshot)
     func updateDevice(key: String, device: Device) {
         // Immediate optimistic update for test determinism
+        let isCreate = devices[key] == nil
         devices[key] = device
+        mutationSubject.send(isCreate ? .create(key: key, device: device) : .update(key: key, device: device))
         Task { [repository] in
             await repository.updateDevice(key: key, device: device)
             let snapshot = await repository.getDevices()
@@ -73,6 +92,7 @@ class DeviceStore: ObservableObject {
     func removeDevice(key: String) {
         // Immediate optimistic removal for test determinism
         devices.removeValue(forKey: key)
+        mutationSubject.send(.remove(key: key))
         Task { [repository] in
             await repository.removeDevice(key: key)
             let snapshot = await repository.getDevices()
@@ -84,6 +104,7 @@ class DeviceStore: ObservableObject {
     func clear() {
         // Immediate optimistic clear for test determinism
         devices.removeAll()
+        mutationSubject.send(.clear)
         Task { [repository] in
             await repository.clear()
             let snapshot = await repository.getDevices()
@@ -154,6 +175,7 @@ class DeviceStore: ObservableObject {
         if let vendor = vendor, device.vendor == nil {
             device.vendor = vendor
             updateDevice(key: key, device: device)
+            mutationSubject.send(.vendorEnriched(key: key, vendor: vendor))
             loggingCoordinator.log("🏢 Updated \(key) with vendor: \(vendor)")
         }
     }

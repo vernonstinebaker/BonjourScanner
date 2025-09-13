@@ -90,6 +90,17 @@ public struct Device: Codable, Equatable, Sendable {
 
 /// Confidence level for device type classification
 public enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible, Codable, Sendable {
+}
+
+/// Represents a fine-grained mutation to the device collection
+public enum DeviceMutation: Sendable, Equatable {
+    case create(key: String, device: Device)
+    case update(key: String, device: Device)
+    case remove(key: String)
+    case clear
+    case vendorEnriched(key: String, vendor: String)
+    case classificationUpdated(key: String, deviceType: String?, confidence: DeviceTypeConfidence, reason: String)
+}
     case unknown = 0, low = 1, medium = 2, high = 3
 
     public static func < (lhs: DeviceTypeConfidence, rhs: DeviceTypeConfidence) -> Bool {
