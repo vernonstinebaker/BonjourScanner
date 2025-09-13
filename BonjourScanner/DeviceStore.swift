@@ -6,7 +6,7 @@ import Combine
 class DeviceStore: ObservableObject {
     @Published var devices: [String: Device] = [:]
 
-    // Mutation stream (bridge until full migration): AsyncStream + Combine passthrough
+    // Mutation stream: repository emits core CRUD; local subject injects classificationUpdated
     private let mutationSubject = PassthroughSubject<DeviceMutation, Never>()
     var mutationPublisher: AnyPublisher<DeviceMutation, Never> { mutationSubject.eraseToAnyPublisher() }
     func emitClassificationMutation(key: String, deviceType: String?, confidence: DeviceTypeConfidence, reason: String) {
