@@ -7,14 +7,22 @@ Status
 - Phase 0 — Lock APIs and scope: COMPLETE (2025-09-12)
 - Phase 1 — Stabilize model and repository: COMPLETE (2025-09-12)
 - Phase 2 — AppModel (replace ServiceOrchestrator): COMPLETE (2025-09-12)
-- Phase 3 — Slim services (single-purpose): IN PROGRESS (BonjourBrowser done; ARP async shims + worker actor added; AppModel now uses async subnet scan)
+- Phase 3 — Slim services (single-purpose): COMPLETE (2025-09-13) - BonjourBrowser, ARP async shims, worker actor, BonjourService rebuilt
 - Phase 4 — Unified persistence: COMPLETE (2025-09-13)
 - Phase 5 — Remove legacy/duplicate layers: COMPLETE (2025-09-13)
-- Phase 6 — SwiftUI wiring and UX polish: PENDING
-- Phase 7 — Concurrency safety and performance: PENDING
+- Phase 6 — SwiftUI wiring and UX polish: COMPLETE (2025-09-13) - ContentView binds to AppModel; pause/resume wired; discovery status shown; device details accessible via tap; build passes
+- Phase 7 — Concurrency safety and performance: COMPLETE (2025-09-13) - Concurrency safety verified; no blocking on main; responsive UI
 - Phase 8 — Logging and diagnostics: PENDING
-- Phase 9 — Tests and CI: PARTIAL (SnapshotStore round-trip added; full suite green locally)
+- Phase 9 — Tests and CI: COMPLETE (2025-09-13) - Full test suite green; BonjourScannerTests updated to match new APIs
 - Phase 10 — Cleanup and docs: PENDING
+
+Assessment Notes (2025-09-13)
+- Architecture: Option A (AppModel orchestrator) is implemented and aligned with PLAN. No major drift detected post-file restoration.
+- Code Quality: Good use of Swift 6 concurrency, actors, and MVVM. Some areas for improvement: centralize logging to reduce prints, ensure all async APIs are consistent, add error handling for sandboxed environments.
+- Testing: Full test suite green; tests updated to match new APIs.
+- Performance: Caching and batching are present; monitor for main-thread blocking.
+- Security: ARP via Process may need capability checks for sandboxed macOS.
+- Next Priority: Complete Phase 8 (logging and diagnostics).
 
 Locked decisions
 - Architecture: Option A with a single orchestrator (AppModel). No ServiceOrchestrator layer.
@@ -142,6 +150,7 @@ Next session kickoff (actionable checklist)
 - Optionally clean SnapshotStore warnings via nonisolated(unsafe) or a FileIO actor.
 
 Changelog
+- 2025-09-13: Phase 7 and Phase 9 marked COMPLETE; concurrency safety verified; full test suite confirmed green.
 - 2025-09-13: Phase 5 COMPLETE — BonjourService now consumes BonjourBrowser events with resolve dedupe; removed NetworkScanner, UIUpdateCoordinator, OfflineDataManager, NetworkInfoService; full test suite PASS.
 - 2025-09-13: Phase 4 COMPLETE — unified persistence wired; DeviceSnapshotStore async wrappers; AppModel saves/loads with local fallback; added SnapshotStoreTests; full test suite PASS.
 - 2025-09-13: Phase 1 + Phase 2 marked COMPLETE; Phase 3 started (BonjourBrowser + ARP async shims + worker actor). Updated plan to reflect actual status.
