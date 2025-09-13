@@ -13,14 +13,20 @@ class DeviceStore: ObservableObject {
         mutationSubject.send(.classificationUpdated(key: key, deviceType: deviceType, confidence: confidence, reason: reason))
     }
     private(set) lazy var mutationStream: AsyncStream<DeviceMutation> = {
-        AsyncStream { continuation in
-            let cancellable = mutationPublisher.sink { mutation in
-                continuation.yield(mutation)
-            }
-            continuation.onTermination = { _ in
-                cancellable.cancel()
-            }
+        class StreamBridge {
+            var continuation: AsyncStream<DeviceMutation>.Continuation?
+            func send(_ m: DeviceMutation) { continuation?.yield(m) }
+            func finish() { continuation?.finish() }
         }
+        let bridge = StreamBridge()
+        let stream = AsyncStream<DeviceMutation> { continuation in
+            bridge.continuation = continuation
+        }
+        // Attach Combine sink (non-Sendable) confined to MainActor lifecycle
+        _ = mutationPublisher.sink { mutation in
+            bridge.send(mutation)
+        }
+        return stream
     }()
 
     private let loggingCoordinator: LoggingCoordinator
