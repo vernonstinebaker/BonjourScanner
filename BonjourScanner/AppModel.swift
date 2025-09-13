@@ -97,6 +97,10 @@ class AppModel: ObservableObject {
         loggingCoordinator.log("🗑️ All data cleared - KV store and local devices removed")
     }
 
+    func toggleLogging() {
+        Task { await logger.toggleLogging() }
+    }
+
     func pause() { isPaused = true }
     func resume() { isPaused = false; start() }
 

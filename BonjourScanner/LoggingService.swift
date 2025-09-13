@@ -5,6 +5,7 @@ struct LoggingService {
         private var logs: [String] = []
         private let maxSize: Int
         private let logFileURL: URL?
+        private var isEnabled: Bool = true
 
         init(maxSize: Int = 1000) {
             self.maxSize = maxSize
@@ -17,6 +18,8 @@ struct LoggingService {
         }
 
         func log(_ message: String) {
+            guard isEnabled else { return }
+
             let timestampedMessage = "[\(Date())] \(message)"
             logs.append(timestampedMessage)
             if logs.count > maxSize {
@@ -53,6 +56,14 @@ struct LoggingService {
             if let logFileURL = logFileURL {
                 try? FileManager.default.removeItem(at: logFileURL)
             }
+        }
+
+        func toggleLogging() {
+            isEnabled.toggle()
+        }
+
+        func isLoggingEnabled() -> Bool {
+            isEnabled
         }
     }
 }

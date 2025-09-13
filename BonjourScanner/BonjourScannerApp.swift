@@ -40,6 +40,10 @@ struct FileCommands: Commands {
                 Task { await clearKVStore() }
             }
             .keyboardShortcut("k", modifiers: [.command, .shift])
+            Button("Toggle Logging") {
+                appModel.toggleLogging()
+            }
+            .keyboardShortcut("l", modifiers: [.command, .shift])
         }
     }
 
