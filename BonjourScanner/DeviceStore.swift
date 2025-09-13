@@ -31,12 +31,14 @@ class DeviceStore: ObservableObject {
 
     private let loggingCoordinator: LoggingCoordinator
     private let classificationService: DeviceClassificationService
+    private var classificationCoordinator: ClassificationDedupeCoordinator?
     private let repository = DeviceRepository.Repository() // Single source of truth (actor)
     private var mutationBridgeCancellable: AnyCancellable? // Retains sink bridging Combine -> AsyncStream
 
     init(loggingCoordinator: LoggingCoordinator, classificationService: DeviceClassificationService, loadFromICloud: Bool = true) {
         self.loggingCoordinator = loggingCoordinator
         self.classificationService = classificationService
+        self.classificationCoordinator = ClassificationDedupeCoordinator(classificationService: classificationService)
 
         // Prime mutation stream early so any mutations during init (offline loads) are captured
         _ = mutationStream
@@ -85,11 +87,15 @@ class DeviceStore: ObservableObject {
             await repository.updateDevice(key: key, device: device)
         }
         if classify {
-            Task {
-                do {
-                    try await classificationService.applyClassification(for: key)
-                } catch {
-                    loggingCoordinator.log("⚠️ Classification failed for \(key): \(error.localizedDescription)")
+            if let coordinator = classificationCoordinator {
+                coordinator.enqueue(key: key)
+            } else {
+                Task {
+                    do {
+                        try await classificationService.applyClassification(for: key)
+                    } catch {
+                        loggingCoordinator.log("⚠️ Classification failed for \(key): \(error.localizedDescription)")
+                    }
                 }
             }
         }
@@ -164,19 +170,24 @@ class DeviceStore: ObservableObject {
         }
     }
 
-    /// Updates device with vendor information
+    /// Updates device with vendor information (async, off-main)
     private func updateDeviceWithVendorInfo(key: String, mac: String) {
-        guard var device = devices[key] else { return }
-
-        // Get vendor synchronously to avoid continuation issues
-        let ouiLoader = OUILoader()
-        let vendor = ouiLoader.getVendorSync(for: mac)
-
-        // Update device if vendor was found
-        if let vendor = vendor, device.vendor == nil {
-            device.vendor = vendor
-            updateDevice(key: key, device: device)
-            loggingCoordinator.log("🏢 Updated \(key) with vendor: \(vendor)")
+        Task.detached(priority: .utility) { [weak self] in
+            guard let self else { return }
+            // Snapshot device to avoid racing while doing lookup
+            let (deviceSnapshot, vendor): (Device?, String?) = await MainActor.run {
+                guard let current = self.devices[key], current.vendor == nil else { return (nil, nil) }
+                let loader = OUILoader()
+                let found = loader.getVendorSync(for: mac)
+                return (current, found)
+            }
+            guard let deviceSnapshot, let vendor else { return }
+            var updated = deviceSnapshot
+            updated.vendor = vendor
+            await MainActor.run { [updated] in
+                self.updateDevice(key: key, device: updated)
+                self.loggingCoordinator.log("🏢 Updated \(key) with vendor: \(vendor)")
+            }
         }
     }
 

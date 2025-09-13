@@ -18,9 +18,40 @@ protocol DeviceClassificationUpdater {
 /// Combined protocol for full classification service
 protocol DeviceClassificationServiceProtocol: DeviceClassifierProtocol, DeviceClassificationUpdater {}
 
+// MARK: - Dedupe Coordinator
+/// Debounces classification requests per device key to prevent redundant bursts.
+@MainActor
+final class ClassificationDedupeCoordinator {
+    private let classificationService: DeviceClassificationService
+    private let debounceInterval: TimeInterval
+    private var scheduled: [String: Task<Void, Never>] = [:]
+
+    init(classificationService: DeviceClassificationService, debounceInterval: TimeInterval = 0.05) {
+        self.classificationService = classificationService
+        self.debounceInterval = debounceInterval
+    }
+
+    func enqueue(key: String) {
+        // Cancel any in-flight classification for this key (reset debounce window)
+        scheduled[key]?.cancel()
+        scheduled[key] = Task { [weak self] in
+            guard let self = self else { return }
+            do {
+                try await Task.sleep(nanoseconds: UInt64(debounceInterval * 1_000_000_000))
+                try await self.classificationService.applyClassification(for: key)
+            } catch {
+                // Swallow cancellation / errors; logging handled in service
+            }
+        }
+    }
+}
+
 /// Service for classifying devices and managing classification updates
 class DeviceClassificationService: DeviceClassificationServiceProtocol {
     private weak var deviceStore: DeviceStore?
+
+    // Test hook: invoked each time applyClassification enters (after guard success)
+    var applyInvocationHandler: ((String) -> Void)?
 
     init(repository: DeviceRepository.Repository?) {
         // Legacy constructor for backward compatibility
@@ -56,6 +87,7 @@ class DeviceClassificationService: DeviceClassificationServiceProtocol {
         guard let deviceStore = deviceStore, let device = deviceStore.getDevice(key: key) else {
             throw BonjourScannerError.repositoryAccessFailed(key: key)
         }
+        applyInvocationHandler?(key)
 
         var updatedDevice = device
         let classification = try await classifyDevice(hostname: device.hostname, services: device.services)

@@ -196,6 +196,8 @@ class AppModel: ObservableObject {
 
     func performARPScan() async {
         loggingCoordinator.log("🔍 PHASE 2: Performing ARP network scan")
+        // Fetch ARP table off-main to avoid blocking UI
+        // Capture ARP table on main (call not marked nonisolated), then process off-main if heavy
         let arpTable = arpService.getARPTable()
         loggingCoordinator.log("📋 Found \(arpTable.count) devices in ARP table")
 

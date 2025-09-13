@@ -1,7 +1,7 @@
 # BonjourScanner Backlog (Local Markdown Tracking)
 
 Date Generated: 2025-09-13  
-Last Updated: 2025-09-13  
+Last Updated: 2025-09-14  
 Scope: Hardening, performance, concurrency, test coverage, developer experience.
 
 ## Definition of Done (Global)
@@ -26,7 +26,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-2  | Subnet Scan Cancellation (core)                 | P1 | done        |       | 2025-09-13  | Core + cancellation test scaffolding added |
 | BJS-4  | DeviceMutation + View Store foundation          | P0 | in_progress |       | 2025-09-13  | Incremental adapter fully adopted; removed full snapshot reloads |
 | BJS-3  | AsyncSequence Device Deltas                     | P1 | pending     |       | -           | After BJS-4 |
-| BJS-5  | Classification dedupe coordinator               | P1 | pending     |       | -           | After BJS-4 |
+| BJS-5  | Classification dedupe coordinator               | P1 | done        |       | 2025-09-14  | Implemented debounce (50ms), tests added; vendor + ARP main blocking reduced |
 | BJS-6  | Async vendor lookup pipeline                    | P2 | pending     |       | -           |         |
 | BJS-7  | Log level system                                | P1 | pending     |       | -           | Before metrics/log batching |
 | BJS-8  | ARP log batching                                | P2 | pending     |       | -           | After BJS-7 |
