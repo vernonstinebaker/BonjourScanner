@@ -9,7 +9,7 @@ Status
 - Phase 2 — AppModel (replace ServiceOrchestrator): COMPLETE (2025-09-12)
 - Phase 3 — Slim services (single-purpose): IN PROGRESS (BonjourBrowser done; ARP async shims + worker actor added)
 - Phase 4 — Unified persistence: PENDING
-- Phase 5 — Remove legacy/duplicate layers: PARTIAL (legacy coordinators removed; further trimming pending)
+- Phase 5 — Remove legacy/duplicate layers: PARTIAL (trimmed NetworkScanner/UIUpdateCoordinator/OfflineDataManager; BonjourService slimming still in progress)
 - Phase 6 — SwiftUI wiring and UX polish: PENDING
 - Phase 7 — Concurrency safety and performance: PENDING
 - Phase 8 — Logging and diagnostics: PENDING
@@ -91,7 +91,7 @@ Quality gates: Build PASS; Persistence round-trip test PASS. Status: PENDING.
 Phase 5 — Remove legacy/duplicate layers
 - Delete ServiceOrchestrator. Status: COMPLETE.
 - Replace monolithic BonjourService with BonjourBrowser; migrate only browse/resolve logic; remove ARP/persistence/command/factory from it. Status: IN PROGRESS.
-- Remove NetworkScanner, UIUpdateCoordinator, OfflineDataManager if no longer referenced. Status: PENDING.
+- Remove NetworkScanner, UIUpdateCoordinator, OfflineDataManager if no longer referenced. Status: COMPLETE (2025-09-13) — excluded from build via compile-time guards to preserve history while trimming.
 - Trim NetworkInfoService to one-shot primary IP (or move this into AppModel). Status: PENDING.
 Quality gates: Build PASS; App launches; discovery still functions minimally.
 
