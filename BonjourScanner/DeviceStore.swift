@@ -72,49 +72,40 @@ class DeviceStore: ObservableObject {
         devices[key]
     }
 
-    /// Updates or inserts a device (writes to repository; refreshes snapshot)
-    func updateDevice(key: String, device: Device) {
-        // Immediate optimistic update for test determinism
+    /// Updates or inserts a device (incremental; no full repository snapshot reload)
+    func updateDevice(key: String, device: Device, classify: Bool = true) {
         let isCreate = devices[key] == nil
         devices[key] = device
         mutationSubject.send(isCreate ? .create(key: key, device: device) : .update(key: key, device: device))
         Task { [repository] in
             await repository.updateDevice(key: key, device: device)
-            let snapshot = await repository.getDevices()
-            await MainActor.run { self.devices = snapshot }
         }
-
-        // Apply classification after device update
-        Task {
-            do {
-                try await classificationService.applyClassification(for: key)
-            } catch {
-                loggingCoordinator.log("⚠️ Classification failed for \(key): \(error.localizedDescription)")
+        if classify {
+            Task {
+                do {
+                    try await classificationService.applyClassification(for: key)
+                } catch {
+                    loggingCoordinator.log("⚠️ Classification failed for \(key): \(error.localizedDescription)")
+                }
             }
         }
     }
 
-    /// Removes a device
+    /// Removes a device (incremental; no full repository snapshot reload)
     func removeDevice(key: String) {
-        // Immediate optimistic removal for test determinism
         devices.removeValue(forKey: key)
         mutationSubject.send(.remove(key: key))
         Task { [repository] in
             await repository.removeDevice(key: key)
-            let snapshot = await repository.getDevices()
-            await MainActor.run { self.devices = snapshot }
         }
     }
 
-    /// Clears all devices
+    /// Clears all devices (incremental; no full repository snapshot reload)
     func clear() {
-        // Immediate optimistic clear for test determinism
         devices.removeAll()
         mutationSubject.send(.clear)
         Task { [repository] in
             await repository.clear()
-            let snapshot = await repository.getDevices()
-            await MainActor.run { self.devices = snapshot }
         }
     }
 
