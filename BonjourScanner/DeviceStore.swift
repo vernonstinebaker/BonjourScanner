@@ -12,7 +12,7 @@ class DeviceStore: ObservableObject {
     func emitClassificationMutation(key: String, deviceType: String?, confidence: DeviceTypeConfidence, reason: String) {
         mutationSubject.send(.classificationUpdated(key: key, deviceType: deviceType, confidence: confidence, reason: reason))
     }
-    private(set) lazy var mutationStream: AsyncStream<DeviceMutation> = {
+    public private(set) lazy var mutationStream: AsyncStream<DeviceMutation> = {
         class StreamBridge {
             var continuation: AsyncStream<DeviceMutation>.Continuation?
             func send(_ m: DeviceMutation) { continuation?.yield(m) }

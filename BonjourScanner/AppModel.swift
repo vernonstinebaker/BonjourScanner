@@ -56,11 +56,39 @@ class AppModel: ObservableObject {
             self?.debugLog = logs
         }
 
-        // Publish device snapshots for SwiftUI (primary subscription)
+        // Legacy snapshot subscription (will be removed after mutation-driven path validated)
         deviceStore.$devices
             .receive(on: DispatchQueue.main)
             .sink { [weak self] snapshot in self?.devices = snapshot }
             .store(in: &cancellables)
+
+        // Start incremental mutation application to build devices map
+        Task { [weak self] in
+            guard let self = self else { return }
+            var incremental: [String: Device] = self.devices
+            for await mutation in self.deviceStore.mutationStream {
+                switch mutation {
+                case .create(let key, let device), .update(let key, let device):
+                    incremental[key] = device
+                case .remove(let key):
+                    incremental.removeValue(forKey: key)
+                case .clear:
+                    incremental.removeAll()
+                case .vendorEnriched(let key, let vendor):
+                    if var d = incremental[key], d.vendor == nil { d.vendor = vendor; incremental[key] = d }
+                case .classificationUpdated(let key, let type, let confidence, let reason):
+                    if var d = incremental[key] {
+                        d.deviceType = type
+                        d.deviceTypeConfidence = confidence
+                        d.classificationReason = reason
+                        incremental[key] = d
+                    }
+                }
+                await MainActor.run { [incremental] in
+                    self.devices = incremental
+                }
+            }
+        }
 
         // iCloud change notifications (throttled/no-op for now)
         setupICloudSync()
