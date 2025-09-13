@@ -11,6 +11,8 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
     private var deviceStore: DeviceStore!
     private let logger: LoggingService.Logger
     private let loggingCoordinator: LoggingCoordinator
+    private let browser: BonjourBrowser
+    private var eventsTask: Task<Void, Never>?
 
     // Bonjour discovery components
     private var wildcardBrowser: NetServiceBrowser!
@@ -23,9 +25,11 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
     private var fallbackStarted: Bool = false
 
     init(logger: LoggingService.Logger,
-          loggingCoordinator: LoggingCoordinator) {
+          loggingCoordinator: LoggingCoordinator,
+          browser: BonjourBrowser) {
         self.logger = logger
         self.loggingCoordinator = loggingCoordinator
+        self.browser = browser
 
         super.init()
 
@@ -50,14 +54,36 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
             loggingCoordinator.log("⚠️ Discovery is paused, not starting")
             return
         }
-        loggingCoordinator.log("🚀 Starting Bonjour service discovery")
-        loggingCoordinator.log("🔍 Searching for service types with wildcard browser")
-        wildcardBrowser.searchForServices(ofType: "_services._dns-sd._udp", inDomain: "local.")
+        loggingCoordinator.log("🚀 Starting Bonjour service discovery (BonjourBrowser)")
+        browser.start()
+        // Listen to browser events and resolve services as they arrive
+        eventsTask?.cancel()
+        eventsTask = Task { [weak self] in
+            guard let self = self else { return }
+            for await event in self.browser.events() {
+                switch event {
+                case let .found(name, type, domain):
+                    let service = NetService(domain: domain, type: type, name: name)
+                    service.delegate = self
+                    self.resolvingServices.insert(service)
+                    service.resolve(withTimeout: 5.0)
+                    self.loggingCoordinator.log("🔍 Found service instance: \(name) (\(type)) - Resolving...")
+                case let .removed(name, type, _):
+                    self.loggingCoordinator.log("❌ Service removed: \(name) (\(type))")
+                case let .error(message):
+                    self.loggingCoordinator.log("⚠️ Browser error: \(message)")
+                }
+            }
+        }
     }
 
     /// Stops Bonjour service discovery
     func stopDiscovery() {
         isPaused = true
+        browser.stop()
+        eventsTask?.cancel()
+        eventsTask = nil
+        // Stop legacy browsers if any
         wildcardBrowser.stop()
         serviceBrowsers.values.forEach { $0.stop() }
         serviceBrowsers.removeAll()

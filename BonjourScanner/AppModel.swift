@@ -43,7 +43,8 @@ class AppModel: ObservableObject {
         // Bonjour
         self.bonjourService = BonjourService(
             logger: logger,
-            loggingCoordinator: loggingCoordinator
+            loggingCoordinator: loggingCoordinator,
+            browser: BonjourBrowser()
         )
         bonjourService.setDeviceStore(deviceStore)
 
