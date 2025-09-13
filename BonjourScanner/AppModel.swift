@@ -1,11 +1,10 @@
-// filepath: BonjourScanner/AppModel.swift
 import Foundation
 import Combine
 
-/// Phase 2: AppModel now directly coordinates services (replaces ServiceOrchestrator)
+/// AppModel directly coordinates services and publishes state for SwiftUI
 @MainActor
 class AppModel: ObservableObject {
-    // Publicly published state for SwiftUI
+    // Published state
     @Published var devices: [String: Device] = [:]
     @Published var debugLog: [String] = []
     @Published var isPaused: Bool = false
@@ -18,23 +17,27 @@ class AppModel: ObservableObject {
     let kvStore: ICloudKeyValueStore
     let arpService: ARPService
     let bonjourService: BonjourService
+    let snapshotStore: DeviceSnapshotStore.Store
 
     private var cancellables = Set<AnyCancellable>()
 
     init(loadFromICloud: Bool = true) {
-        // Initialize services
-        self.logger = LoggingService.Logger(maxSize: 400)
-        self.kvStore = ICloudKeyValueStore.shared
-        self.arpService = ARPService()
-
         // Logging
+        self.logger = LoggingService.Logger(maxSize: 400)
         self.loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
 
-        // Classification
+        // Services
+        self.kvStore = ICloudKeyValueStore.shared
+        self.arpService = ARPService()
         self.classificationService = DeviceClassificationService(repository: nil)
+        self.snapshotStore = DeviceSnapshotStore.Store()
 
         // Store
-        self.deviceStore = DeviceStore(loggingCoordinator: loggingCoordinator, classificationService: classificationService, loadFromICloud: loadFromICloud)
+        self.deviceStore = DeviceStore(
+            loggingCoordinator: loggingCoordinator,
+            classificationService: classificationService,
+            loadFromICloud: loadFromICloud
+        )
         self.classificationService.updateDeviceStore(deviceStore)
 
         // Bonjour
@@ -43,8 +46,6 @@ class AppModel: ObservableObject {
             arpService: arpService,
             loggingCoordinator: loggingCoordinator
         )
-
-        // Cross-wire dependencies
         bonjourService.setDeviceStore(deviceStore)
 
         // Pipe logs to @Published debugLog
@@ -65,27 +66,28 @@ class AppModel: ObservableObject {
 
     // MARK: - Commands
 
-    func start() {
-        Task { await executeDiscoveryPipeline() }
-    }
+    func start() { Task { await executeDiscoveryPipeline() } }
+    func refresh() { Task { await performRefresh() } }
+    func saveOffline() { saveOfflineData() }
 
-    func refresh() {
-        Task { await performRefresh() }
-    }
+    // MARK: - UI helpers
 
-    func saveOffline() {
-        saveOfflineData()
-    }
+    func togglePauseResume() { isPaused ? resume() : pause() }
 
-    // MARK: - UI parity helpers
-    func togglePauseResume() {
-        if isPaused { resume() } else { pause() }
-    }
-
-    func saveOfflineData() { // compatibility alias + implementation
+    func saveOfflineData() {
         let currentDevices = deviceStore.devices
         loggingCoordinator.log("💾 Saving \(currentDevices.count) devices to offline storage")
+        // Save to iCloud KV
         kvStore.saveDevices(currentDevices)
+        // Also save to local snapshot as fallback (off-main)
+        Task.detached(priority: .utility) { [snapshotStore, loggingCoordinator] in
+            do {
+                try await snapshotStore.saveAsync(devices: currentDevices, metadata: ["savedAt": ISO8601DateFormatter().string(from: Date())])
+                await MainActor.run { loggingCoordinator.log("✅ Saved local snapshot with \(currentDevices.count) devices") }
+            } catch {
+                await MainActor.run { loggingCoordinator.log("⚠️ Failed to save local snapshot: \(error.localizedDescription)") }
+            }
+        }
         loggingCoordinator.log("✅ Successfully saved \(currentDevices.count) devices to offline storage")
     }
 
@@ -96,13 +98,9 @@ class AppModel: ObservableObject {
     }
 
     func pause() { isPaused = true }
+    func resume() { isPaused = false; start() }
 
-    func resume() {
-        isPaused = false
-        start()
-    }
-
-    // MARK: - Discovery Pipeline (moved from ServiceOrchestrator)
+    // MARK: - Discovery Pipeline
 
     private func executeDiscoveryPipeline() async {
         loggingCoordinator.log("🚀 Starting device discovery pipeline")
@@ -139,17 +137,31 @@ class AppModel: ObservableObject {
         loggingCoordinator.log("📥 PHASE 1: Loading offline device data")
         await detectAndSetNetwork()
 
-        guard kvStore.isICloudAvailable else {
-            loggingCoordinator.log("ℹ️ iCloud not available, skipping offline data load")
-            return
+        var loadedFromCloud = false
+        if kvStore.isICloudAvailable {
+            loggingCoordinator.log("🔍 Checking for offline data in iCloud KV store")
+            if let offlineDevices = kvStore.loadDevices() {
+                loggingCoordinator.log("📦 Loaded \(offlineDevices.count) devices from iCloud")
+                deviceStore.mergeOfflineDevices(offlineDevices)
+                loadedFromCloud = true
+            } else {
+                loggingCoordinator.log("ℹ️ No offline data found in iCloud")
+            }
+        } else {
+            loggingCoordinator.log("ℹ️ iCloud not available")
         }
 
-        loggingCoordinator.log("🔍 Checking for offline data in iCloud KV store")
-        if let offlineDevices = kvStore.loadDevices() {
-            loggingCoordinator.log("📦 Loaded \(offlineDevices.count) devices from iCloud")
-            deviceStore.mergeOfflineDevices(offlineDevices)
-        } else {
-            loggingCoordinator.log("ℹ️ No offline data found in iCloud")
+        if !loadedFromCloud {
+            do {
+                if let localDevices = try await snapshotStore.loadAsync() {
+                    loggingCoordinator.log("📦 Loaded \(localDevices.count) devices from local snapshot")
+                    deviceStore.mergeOfflineDevices(localDevices)
+                } else {
+                    loggingCoordinator.log("ℹ️ No local snapshot found")
+                }
+            } catch {
+                loggingCoordinator.log("⚠️ Failed to load local snapshot: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -171,26 +183,32 @@ class AppModel: ObservableObject {
     private func performSubnetScan() async {
         loggingCoordinator.log("🌐 Starting subnet ARP scanning")
         do {
-            let subnetIPs = try arpService.scanLocalSubnet()
+            // Async API to avoid blocking main
+            let subnetIPs = try await arpService.scanLocalSubnetAsync()
             loggingCoordinator.log("📡 Scanning \(subnetIPs.count) IPs in subnet")
 
             let batchSize = 10
             let maxBatches = 5
 
             for (batchIndex, batch) in subnetIPs.chunked(into: batchSize).enumerated() {
-                if batchIndex >= maxBatches { loggingCoordinator.log("⏹️ Subnet scan limited to \(maxBatches * batchSize) IPs"); break }
+                if batchIndex >= maxBatches {
+                    loggingCoordinator.log("⏹️ Subnet scan limited to \(maxBatches * batchSize) IPs")
+                    break
+                }
 
                 await withTaskGroup(of: Void.self) { group in
                     for ip in batch {
-                        group.addTask {
+                        group.addTask { [arpService, deviceStore, loggingCoordinator] in
                             do {
-                                let result = try await self.arpService.discoverDevice(at: ip)
+                                let result = try await arpService.discoverDeviceAsync(at: ip)
                                 if let mac = result.mac {
                                     await MainActor.run {
-                                        self.deviceStore.updateDeviceWithARPInfo(ip: ip, mac: mac)
+                                        deviceStore.updateDeviceWithARPInfo(ip: ip, mac: mac)
                                     }
                                 }
-                            } catch { /* ignore individual failures */ }
+                            } catch {
+                                _ = loggingCoordinator // swallow per-IP errors
+                            }
                         }
                     }
                     await group.waitForAll()

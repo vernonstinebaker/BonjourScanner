@@ -1,4 +1,4 @@
-// PersistenceService.swift
+ // PersistenceService.swift
 // Handles device persistence operations
 
 import Foundation
@@ -25,10 +25,10 @@ protocol DevicePersistenceServiceProtocol: DevicePersistenceSaver, DevicePersist
 
 /// Service for managing device persistence and snapshots
 class PersistenceService: DevicePersistenceServiceProtocol {
-    private let snapshotStore: SnapshotStore.Store
+    private let snapshotStore: DeviceSnapshotStore.Store
     private weak var deviceStore: DeviceStore?
 
-    init(snapshotStore: SnapshotStore.Store, deviceStore: DeviceStore) {
+    init(snapshotStore: DeviceSnapshotStore.Store, deviceStore: DeviceStore) {
         self.snapshotStore = snapshotStore
         self.deviceStore = deviceStore
     }

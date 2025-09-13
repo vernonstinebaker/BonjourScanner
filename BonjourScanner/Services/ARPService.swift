@@ -30,12 +30,19 @@ protocol ARPServiceProtocol: IPAddressResolver, MACAddressResolver, DeviceDiscov
 /// Handles network scanning operations including ARP, MAC lookup, and subnet discovery
 public class ARPService: ARPServiceProtocol {
     private let ouiLoader = OUILoader()
+    private let worker: ARPWorker
 
     // Performance optimization: cache for expensive operations
     private var localIPCache: (ip: String, timestamp: Date)?
     private var subnetCache: [String: (ips: [String], timestamp: Date)] = [:]
 
-    public init() {}
+    public init() {
+        self.worker = ARPWorker()
+    }
+
+    init(worker: ARPWorker) {
+        self.worker = worker
+    }
 
     // MARK: - ARP Table Structures
 
@@ -467,22 +474,24 @@ public class ARPService: ARPServiceProtocol {
 
     // MARK: - Async Shims (Phase 3)
     public func getLocalIPAsync() async throws -> String? {
-        try await MainActor.run { try self.getLocalIP() }
+        try await worker.getLocalIP()
     }
 
     public func calculateSubnetIPsAsync(from ip: String) async throws -> [String] {
-        try await MainActor.run { try self.calculateSubnetIPs(from: ip) }
+        try await worker.calculateSubnetIPs(from: ip)
     }
 
     public func scanLocalSubnetAsync() async throws -> [String] {
-        try await MainActor.run { try self.scanLocalSubnet() }
+        try await worker.scanLocalSubnet()
     }
 
     public func getMACAsync(for ip: String) async throws -> String? {
-        try await MainActor.run { try self.getMAC(for: ip) }
+        try await worker.getMAC(for: ip)
     }
 
     public func discoverDeviceAsync(at ip: String) async throws -> (mac: String?, vendor: String?) {
-        try await MainActor.run { try self.discoverDevice(at: ip) }
+        let mac = try await worker.getMAC(for: ip)
+        let vendor = try mac.flatMap { try? self.getVendorSync(from: $0) }
+        return (mac: mac, vendor: vendor)
     }
 }

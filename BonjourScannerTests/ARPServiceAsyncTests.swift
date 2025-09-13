@@ -11,4 +11,17 @@ struct ARPServiceAsyncTests {
         #expect(!ips.contains("192.168.1.42")) // excludes self
         #expect(ips.count == 253) // 1..254 excluding .42
     }
+
+    @MainActor
+    @Test func testGetMACAsyncRejectsIPv6() async {
+        let svc = ARPService()
+        do {
+            _ = try await svc.getMACAsync(for: "::1")
+            #expect(false) // should not reach
+        } catch BonjourScannerError.macLookupFailed(let ip) {
+            #expect(ip == "::1")
+        } catch {
+            #expect(false)
+        }
+    }
 }

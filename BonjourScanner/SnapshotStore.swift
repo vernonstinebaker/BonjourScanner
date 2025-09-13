@@ -1,96 +1,86 @@
+// DeviceSnapshotStore.swift
+// Provides basic save/load of device snapshots to disk
+
 import Foundation
 
-struct SnapshotStore {
-    class Store {
-        private let fileURL: URL
+// File-scope payload to avoid MainActor isolation on nested types
+private struct DeviceSnapshotPayload: Codable {
+    let devices: [String: Device]
+    let metadata: [String: String]
+}
 
-        init(fileURL: URL) {
-            self.fileURL = fileURL
-        }
+// File-scope helpers to perform blocking I/O off the main actor
+private func writeSnapshot(to url: URL, devices: [String: Device], metadata: [String: String]) throws {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted]
+    encoder.dateEncodingStrategy = .iso8601
+    let payload = DeviceSnapshotPayload(devices: devices, metadata: metadata)
+    let data = try encoder.encode(payload)
 
-        func save(devices: [String: Device], metadata: [String: String] = [:]) throws {
-            let snapshot = SnapshotData(
-                devices: devices.mapValues { device in
-                    DeviceData(
-                        hostname: device.hostname,
-                        ips: Array(device.ips),
-                        services: Array(device.services.map { service in
-                            ServiceData(name: service.name, port: service.port, type: service.type)
-                        }),
-                        mac: device.mac,
-                        vendor: device.vendor,
-                        deviceType: device.deviceType,
-                        modelHint: device.modelHint,
-                        deviceTypeConfidence: device.deviceTypeConfidence.rawValue,
-                        classificationReason: device.classificationReason,
-                        firstSeen: device.firstSeen,
-                        lastSeen: device.lastSeen,
-                        discoveryMethod: device.discoveryMethod?.rawValue
-                    )
-                },
-                timestamp: Date(),
-                metadata: metadata
-            )
+    let fm = FileManager.default
+    let dir = url.deletingLastPathComponent()
+    if !fm.fileExists(atPath: dir.path) {
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+    try data.write(to: url, options: .atomic)
+}
 
-            let encoder = JSONEncoder()
-            let data = try encoder.encode(snapshot)
-            try data.write(to: fileURL)
-        }
+private func readSnapshot(from url: URL) throws -> [String: Device]? {
+    let fm = FileManager.default
+    guard fm.fileExists(atPath: url.path) else { return nil }
+    let data = try Data(contentsOf: url)
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    let payload = try decoder.decode(DeviceSnapshotPayload.self, from: data)
+    return payload.devices
+}
 
-        func load() throws -> [String: Device]? {
-            let data = try Data(contentsOf: fileURL)
-            let decoder = JSONDecoder()
-            let snapshot = try decoder.decode(SnapshotData.self, from: data)
+/// DeviceSnapshotStore provides basic save/load of device snapshots to disk.
+/// Stored format: JSON { devices: [String: Device], metadata: [String: String] }
+enum DeviceSnapshotStore {
+    final class Store {
+        private let snapshotURL: URL
 
-            return snapshot.devices.mapValues { deviceData in
-                Device(
-                    hostname: deviceData.hostname,
-                    ips: Set(deviceData.ips),
-                    services: Set(deviceData.services.map { serviceData in
-                        ServiceInfo(name: serviceData.name, port: serviceData.port, type: serviceData.type)
-                    }),
-                    mac: deviceData.mac,
-                    vendor: deviceData.vendor,
-                    deviceType: deviceData.deviceType,
-                    modelHint: deviceData.modelHint,
-                    deviceTypeConfidence: DeviceTypeConfidence(rawValue: deviceData.deviceTypeConfidence) ?? .unknown,
-                    classificationReason: deviceData.classificationReason,
-                    firstSeen: deviceData.firstSeen,
-                    lastSeen: deviceData.lastSeen,
-                    discoveryMethod: deviceData.discoveryMethod != nil ? DiscoveryMethod(rawValue: deviceData.discoveryMethod!) : nil
-                )
+        init(url: URL? = nil) {
+            if let url = url {
+                self.snapshotURL = url
+            } else {
+                let fm = FileManager.default
+                let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+                let dir = appSupport.appendingPathComponent("BonjourScanner", isDirectory: true)
+                try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                self.snapshotURL = dir.appendingPathComponent("devices_snapshot.json")
             }
         }
 
-        func clear() throws {
-            try FileManager.default.removeItem(at: fileURL)
+        // MARK: - Sync APIs (run on caller's actor, typically MainActor)
+        func save(devices: [String: Device], metadata: [String: String] = [:]) throws {
+            try writeSnapshot(to: snapshotURL, devices: devices, metadata: metadata)
         }
-    }
 
-    private struct SnapshotData: Codable {
-        let devices: [String: DeviceData]
-        let timestamp: Date
-        let metadata: [String: String]
-    }
+        func load() throws -> [String: Device]? {
+            try readSnapshot(from: snapshotURL)
+        }
 
-    private struct DeviceData: Codable {
-        let hostname: String
-        let ips: [String]
-        let services: [ServiceData]
-        let mac: String?
-        let vendor: String?
-        let deviceType: String?
-        let modelHint: String?
-        let deviceTypeConfidence: Int
-        let classificationReason: String?
-        let firstSeen: Date?
-        let lastSeen: Date?
-        let discoveryMethod: String?
-    }
+        // MARK: - Async wrappers (off-main I/O)
+        func saveAsync(devices: [String: Device], metadata: [String: String] = [:]) async throws {
+            let url = snapshotURL // capture on MainActor, then hop to background
+            try await withCheckedThrowingContinuation { cont in
+                DispatchQueue.global(qos: .utility).async {
+                    do { try writeSnapshot(to: url, devices: devices, metadata: metadata); cont.resume() }
+                    catch { cont.resume(throwing: error) }
+                }
+            }
+        }
 
-    private struct ServiceData: Codable {
-        let name: String
-        let port: Int
-        let type: String
+        func loadAsync() async throws -> [String: Device]? {
+            let url = snapshotURL
+            return try await withCheckedThrowingContinuation { cont in
+                DispatchQueue.global(qos: .utility).async {
+                    do { let result = try readSnapshot(from: url); cont.resume(returning: result) }
+                    catch { cont.resume(throwing: error) }
+                }
+            }
+        }
     }
 }

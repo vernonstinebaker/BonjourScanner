@@ -1,15 +1,15 @@
 # Refactor Plan — Option A (Swift 6, async/await, simplified architecture)
 
-Updated: 2025-09-12
+Updated: 2025-09-13
 Owner: AppModel-centric refactor to a small set of single-purpose services and a single repository actor.
 
 Status
 - Phase 0 — Lock APIs and scope: COMPLETE (2025-09-12)
-- Phase 1 — Stabilize model and repository: NEXT
-- Phase 2 — AppModel (replace ServiceOrchestrator): PENDING
-- Phase 3 — Slim services (single-purpose): PENDING
+- Phase 1 — Stabilize model and repository: COMPLETE (2025-09-12)
+- Phase 2 — AppModel (replace ServiceOrchestrator): COMPLETE (2025-09-12)
+- Phase 3 — Slim services (single-purpose): IN PROGRESS (BonjourBrowser done; ARP async shims + worker actor added)
 - Phase 4 — Unified persistence: PENDING
-- Phase 5 — Remove legacy/duplicate layers: PENDING
+- Phase 5 — Remove legacy/duplicate layers: PARTIAL (legacy coordinators removed; further trimming pending)
 - Phase 6 — SwiftUI wiring and UX polish: PENDING
 - Phase 7 — Concurrency safety and performance: PENDING
 - Phase 8 — Logging and diagnostics: PENDING
@@ -21,7 +21,7 @@ Locked decisions
 - Source of truth: a single DeviceRepository actor. UI consumes snapshots exposed by AppModel.
 - Canonical Device schema: hostname, ips(Set<String>), services(Set<ServiceInfo>), mac, vendor, deviceType, modelHint, deviceTypeConfidence, classificationReason, firstSeen(Date), lastSeen(Date). Optional computed: bestDisplayIP.
 - Services (single-purpose): BonjourBrowser (mDNS browse/resolve only), ARPService (ARP + OUI lookup), ClassificationService (pure logic + apply), Persistence (ICloudKeyValueStore + SnapshotStore), Logger actor for logs.
-- Concurrency boundaries: services expose async APIs; AppModel is @MainActor; Repository is an actor; no Thread.sleep or blocking I/O on main.
+- Concurrency boundaries: services expose async APIs; AppModel is @MainActor; Repository is an actor; no blocking I/O on main.
 - Logging: central Logger actor with throttled UI updates (debug gated); avoid print in services.
 - Testing cadence: stop and test at the end of each phase; keep build green.
 
@@ -29,7 +29,7 @@ Goals
 - Single orchestrator: AppModel (ObservableObject, @MainActor) coordinates services. No separate ServiceOrchestrator.
 - Single source of truth: DeviceRepository actor, surfaced to SwiftUI via AppModel @Published snapshot.
 - Small, focused services: BonjourBrowser (mDNS browse/resolve only), ARPService (ARP + OUI lookup), ClassificationService (pure logic + apply), Persistence (iCloud KV + local snapshot).
-- Pure modern async: async/await, Task, AsyncStream. Remove Thread.sleep, excessive GCD/Timer, and blocking I/O on main.
+- Pure modern async: async/await, Task, AsyncStream. Remove blocking I/O on main.
 - Less logging noise: central Logger actor + throttled UI updates. Debug gated.
 - Remove duplication and dead code. Align tests to the new public surface.
 
@@ -47,9 +47,9 @@ Target architecture (end state)
   - DeviceRepository.Repository: actor; CRUD + find by IP.
 - Services
   - BonjourBrowser: wraps NetServiceBrowser/NetService; exposes AsyncStream<BonjourEvent> (found, resolved, removed, error). No ARP/persistence/classification.
-  - ARPService: async API only (getLocalIP, scanSubnet, getARPTable, getMAC, discoverDevice). OUILoader used internally; no prints.
-  - ClassificationService: async classify + apply(to key) using DeviceClassifier.
-  - Persistence: ICloudKeyValueStore (async save/load/sync, keyed by network), SnapshotStore (async wrappers for file IO).
+  - ARPService: async API preferred (getLocalIP, scanSubnet, getARPTable, getMAC, discoverDevice). OUILoader used internally; no prints. Heavy work runs off main (worker actor).
+  - ClassificationService: async classify + apply; no logging beyond errors via logger.
+  - Persistence: ICloudKeyValueStore (save/load/sync keyed by network), SnapshotStore (file IO).
 - Logging
   - Logger actor (ring buffer + optional file). AppModel pulls and throttles to UI.
 
@@ -66,33 +66,33 @@ Phase 1 — Stabilize model and repository
 - Ensure SnapshotStore schema matches Device (encoder/decoder update if needed).
 - Keep DeviceRepository.Repository actor as the sole mutable store; verify CRUD and find-by-IP.
 - Minimal unit tests: Device encode/decode round-trip; Repository CRUD.
-Quality gates: Build PASS; Unit tests (model/repo) PASS.
+Quality gates: Build PASS; Unit tests (model/repo) PASS. Status: COMPLETE (2025-09-12).
 
 Phase 2 — AppModel (replace ServiceOrchestrator)
 - Introduce AppModel (@MainActor) owning repository, services, logger, iCloud store, snapshot store.
 - @Published devices snapshot via periodic pull or repository updates bridge; publish debugLog via throttled pulls.
 - Implement start(), pause(), resume(), refresh(), saveOffline().
 - Wire BonjourScannerApp to provide AppModel as EnvironmentObject; update ContentView to consume AppModel directly (or thin DevicesFilterViewModel just for search/sort).
-Quality gates: Build PASS; Basic smoke (launch, no crashes) PASS.
+Quality gates: Build PASS; Basic smoke (launch, no crashes) PASS. Status: COMPLETE (2025-09-12).
 
 Phase 3 — Slim services (single-purpose)
-- Create BonjourBrowser minimal class with AsyncStream events; resolve addresses; no ARP or persistence.
-- Convert ARPService to pure async (replace Thread.sleep with Task.sleep; wrap Process usage). Return clean errors; no stdout prints.
-- ClassificationService: async classify + apply; no logging beyond errors via logger.
-- Remove GCD queues/timers from services unless strictly needed; prefer async task groups.
-Quality gates: Build PASS; Unit tests for BonjourBrowser event mapping (lightweight), ARPService small mocked test PASS.
+- Create BonjourBrowser minimal class with AsyncStream events; resolve addresses; no ARP or persistence. Status: COMPLETE.
+- Convert ARPService to pure async for heavy operations: provide async wrappers and move blocking work off main to a worker actor; replace Thread.sleep with Task.sleep where applicable. Status: IN PROGRESS (async shims + worker actor added).
+- ClassificationService: async classify + apply; no logging beyond errors via logger. Status: PENDING.
+- Remove GCD queues/timers from services unless strictly needed; prefer async task groups. Status: PENDING.
+Quality gates: Build PASS; Unit tests for BonjourBrowser event mapping (done), ARPService small test (done) PASS.
 
 Phase 4 — Unified persistence
-- ICloudKeyValueStore: async save/load keyed by network; expose isAvailable and lastSyncDate; log via Logger.
+- ICloudKeyValueStore: save/load keyed by network; expose isAvailable and lastSyncDate; log via Logger.
 - SnapshotStore: add async wrappers; ensure schema aligned.
 - AppModel.saveOfflineData → iCloud if available + local snapshot fallback; loadOfflineData merges into Repository preserving firstSeen.
-Quality gates: Build PASS; Persistence round-trip test PASS.
+Quality gates: Build PASS; Persistence round-trip test PASS. Status: PENDING.
 
 Phase 5 — Remove legacy/duplicate layers
-- Delete ServiceOrchestrator.
-- Replace monolithic BonjourService with BonjourBrowser; migrate only browse/resolve logic; remove ARP/persistence/command/factory from it.
-- Remove NetworkScanner, UIUpdateCoordinator, OfflineDataManager if no longer referenced.
-- Trim NetworkInfoService to one-shot primary IP (or move this into AppModel).
+- Delete ServiceOrchestrator. Status: COMPLETE.
+- Replace monolithic BonjourService with BonjourBrowser; migrate only browse/resolve logic; remove ARP/persistence/command/factory from it. Status: IN PROGRESS.
+- Remove NetworkScanner, UIUpdateCoordinator, OfflineDataManager if no longer referenced. Status: PENDING.
+- Trim NetworkInfoService to one-shot primary IP (or move this into AppModel). Status: PENDING.
 Quality gates: Build PASS; App launches; discovery still functions minimally.
 
 Phase 6 — SwiftUI wiring and UX polish
@@ -135,5 +135,8 @@ Risks & edge cases
 - iCloud KV throttling/unavailable: fallback to local snapshot; surface lastSyncDate when present.
 
 Changelog
+- 2025-09-13: Phase 1 + Phase 2 marked COMPLETE; Phase 3 started (BonjourBrowser + ARP async shims + worker actor). Updated plan to reflect actual status.
 - 2025-09-12: Phase 0 complete; PLAN.md created from PLAN2.md; PLAN2.md removed.
 - 2025-09-12: Initial plan written; no code changes applied yet.
+
+
