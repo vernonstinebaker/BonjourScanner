@@ -1,5 +1,4 @@
 // filepath: BonjourScannerTests/DeviceMutationFlowTests.swift
-#if ENABLE_MUTATION_FLOW_TESTS
 @preconcurrency import Testing
 @testable import BonjourScanner
 import Foundation
@@ -71,4 +70,3 @@ struct DeviceMutationFlowTests {
         #expect(store.devices.isEmpty)
     }
 }
-#endif
