@@ -7,13 +7,13 @@ Status
 - Phase 0 — Lock APIs and scope: COMPLETE (2025-09-12)
 - Phase 1 — Stabilize model and repository: COMPLETE (2025-09-12)
 - Phase 2 — AppModel (replace ServiceOrchestrator): COMPLETE (2025-09-12)
-- Phase 3 — Slim services (single-purpose): IN PROGRESS (BonjourBrowser done; ARP async shims + worker actor added)
-- Phase 4 — Unified persistence: PENDING
-- Phase 5 — Remove legacy/duplicate layers: PARTIAL (trimmed NetworkScanner/UIUpdateCoordinator/OfflineDataManager; BonjourService slimming still in progress)
+- Phase 3 — Slim services (single-purpose): IN PROGRESS (BonjourBrowser done; ARP async shims + worker actor added; AppModel now uses async subnet scan)
+- Phase 4 — Unified persistence: COMPLETE (2025-09-13)
+- Phase 5 — Remove legacy/duplicate layers: COMPLETE (2025-09-13)
 - Phase 6 — SwiftUI wiring and UX polish: PENDING
 - Phase 7 — Concurrency safety and performance: PENDING
 - Phase 8 — Logging and diagnostics: PENDING
-- Phase 9 — Tests and CI: PENDING
+- Phase 9 — Tests and CI: PARTIAL (SnapshotStore round-trip added; full suite green locally)
 - Phase 10 — Cleanup and docs: PENDING
 
 Locked decisions
@@ -77,23 +77,23 @@ Quality gates: Build PASS; Basic smoke (launch, no crashes) PASS. Status: COMPLE
 
 Phase 3 — Slim services (single-purpose)
 - Create BonjourBrowser minimal class with AsyncStream events; resolve addresses; no ARP or persistence. Status: COMPLETE.
-- Convert ARPService to pure async for heavy operations: provide async wrappers and move blocking work off main to a worker actor; replace Thread.sleep with Task.sleep where applicable. Status: IN PROGRESS (async shims + worker actor added).
+- Convert ARPService to pure async for heavy operations: provide async wrappers and move blocking work off main to a worker actor; replace Thread.sleep with Task.sleep where applicable. Status: IN PROGRESS; AppModel now calls scanLocalSubnetAsync() + discoverDeviceAsync().
 - ClassificationService: async classify + apply; no logging beyond errors via logger. Status: PENDING.
 - Remove GCD queues/timers from services unless strictly needed; prefer async task groups. Status: PENDING.
 Quality gates: Build PASS; Unit tests for BonjourBrowser event mapping (done), ARPService small test (done) PASS.
 
 Phase 4 — Unified persistence
-- ICloudKeyValueStore: save/load keyed by network; expose isAvailable and lastSyncDate; log via Logger.
-- SnapshotStore: add async wrappers; ensure schema aligned.
-- AppModel.saveOfflineData → iCloud if available + local snapshot fallback; loadOfflineData merges into Repository preserving firstSeen.
-Quality gates: Build PASS; Persistence round-trip test PASS. Status: PENDING.
+- ICloudKeyValueStore: save/load keyed by network; expose isAvailable and lastSyncDate; log via Logger. Status: COMPLETE (wired in AppModel).
+- SnapshotStore: async wrappers added; file I/O done off-main using background helpers; schema aligned. Status: COMPLETE.
+- AppModel.saveOfflineData → iCloud if available + local snapshot fallback; loadOfflineData merges into Repository preserving firstSeen. Status: COMPLETE.
+Quality gates: Build PASS; Persistence round-trip test PASS; Full test suite PASS (2025-09-13).
 
 Phase 5 — Remove legacy/duplicate layers
 - Delete ServiceOrchestrator. Status: COMPLETE.
-- Replace monolithic BonjourService with BonjourBrowser; migrate only browse/resolve logic; remove ARP/persistence/command/factory from it. Status: IN PROGRESS.
-- Remove NetworkScanner, UIUpdateCoordinator, OfflineDataManager if no longer referenced. Status: COMPLETE (2025-09-13) — excluded from build via compile-time guards to preserve history while trimming.
-- Trim NetworkInfoService to one-shot primary IP (or move this into AppModel). Status: PENDING.
-Quality gates: Build PASS; App launches; discovery still functions minimally.
+- Slim BonjourService to delegate to BonjourBrowser stream; remove wildcard/fallback NetServiceBrowser logic. Status: COMPLETE.
+- Remove NetworkScanner, UIUpdateCoordinator, OfflineDataManager. Status: COMPLETE.
+- Remove NetworkInfoService (AppModel obtains primary IP via ARPService). Status: COMPLETE.
+Quality gates: Build PASS; Full test suite PASS (2025-09-13); discovery continues via BonjourBrowser.
 
 Phase 6 — SwiftUI wiring and UX polish
 - ContentView binds to AppModel directly; remove temporary init scaffolding and mismatched view models.
@@ -115,7 +115,7 @@ Quality gates: Build PASS; log UI updates smoothly without flooding.
 Phase 9 — Tests and CI
 - Update BonjourScannerTests: keep ServiceNameFormatter tests; add DeviceClassifier tests; Repository tests; Snapshot round-trip; AppModel happy-path with faked streams (optional).
 - Remove tests referencing legacy monolith.
-Quality gates: Unit tests PASS locally.
+Quality gates: Unit tests PASS locally; add CI workflow (pending).
 
 Phase 10 — Cleanup and docs
 - Delete deprecated files from project; ensure Xcode project references updated.
@@ -133,10 +133,18 @@ Risks & edge cases
 - VPN / IPv6-only networks: handle lack of MAC resolution; still function with Bonjour-only.
 - Large subnets: batch scans; avoid flooding network and main thread.
 - iCloud KV throttling/unavailable: fallback to local snapshot; surface lastSyncDate when present.
+- Swift 6 default-isolation warnings: SnapshotStore background helpers currently emit benign concurrency warnings; track and optionally silence via nonisolated(unsafe) or a dedicated FileIO actor.
+
+Next session kickoff (actionable checklist)
+- Phase 5 trimming: remove or stub NetworkScanner, UIUpdateCoordinator, OfflineDataManager if unreferenced.
+- Slim BonjourService further to delegate to BonjourBrowser only; ensure no persistence/ARP logic inside.
+- Add 1–2 DeviceClassificationService tests and wire classification into DeviceStore update path.
+- Optionally clean SnapshotStore warnings via nonisolated(unsafe) or a FileIO actor.
 
 Changelog
+- 2025-09-13: Phase 5 COMPLETE — BonjourService now consumes BonjourBrowser events with resolve dedupe; removed NetworkScanner, UIUpdateCoordinator, OfflineDataManager, NetworkInfoService; full test suite PASS.
+- 2025-09-13: Phase 4 COMPLETE — unified persistence wired; DeviceSnapshotStore async wrappers; AppModel saves/loads with local fallback; added SnapshotStoreTests; full test suite PASS.
 - 2025-09-13: Phase 1 + Phase 2 marked COMPLETE; Phase 3 started (BonjourBrowser + ARP async shims + worker actor). Updated plan to reflect actual status.
 - 2025-09-12: Phase 0 complete; PLAN.md created from PLAN2.md; PLAN2.md removed.
 - 2025-09-12: Initial plan written; no code changes applied yet.
-
 

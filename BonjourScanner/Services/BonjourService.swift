@@ -7,22 +7,23 @@
 
 import Foundation
 
-class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
+class BonjourService: NSObject, NetServiceDelegate {
     private var deviceStore: DeviceStore!
     private let logger: LoggingService.Logger
     private let loggingCoordinator: LoggingCoordinator
     private let browser: BonjourBrowser
     private var eventsTask: Task<Void, Never>?
 
-    // Bonjour discovery components
-    private var wildcardBrowser: NetServiceBrowser!
-    private var serviceBrowsers: [String: NetServiceBrowser] = [:]
-    private var discoveredServices: [String: [NetService]] = [:]
+    // Deduplication for resolves
+    private var inFlightResolveKeys: Set<String> = []
+    private var recentResolves: [String: Date] = [:]
+    private let resolveCooldown: TimeInterval = 10
+
+    // Bonjour discovery components (legacy removed)
     private var resolvingServices: Set<NetService> = []
 
     // State management
     private var isPaused: Bool = false
-    private var fallbackStarted: Bool = false
 
     init(logger: LoggingService.Logger,
           loggingCoordinator: LoggingCoordinator,
@@ -32,13 +33,6 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
         self.browser = browser
 
         super.init()
-
-        setupBonjourBrowsers()
-    }
-
-    private func setupBonjourBrowsers() {
-        wildcardBrowser = NetServiceBrowser()
-        wildcardBrowser.delegate = self
     }
 
     /// Set the device store after initialization
@@ -63,6 +57,14 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
             for await event in self.browser.events() {
                 switch event {
                 case let .found(name, type, domain):
+                    // Deduplicate frequent or concurrent resolves
+                    self.pruneRecentResolves()
+                    let key = self.serviceKey(name: name, type: type, domain: domain)
+                    guard !self.inFlightResolveKeys.contains(key), self.recentResolves[key] == nil else {
+                        self.loggingCoordinator.log("⏭️ Skip duplicate resolve for \(name) (\(type))")
+                        continue
+                    }
+                    self.inFlightResolveKeys.insert(key)
                     let service = NetService(domain: domain, type: type, name: name)
                     service.delegate = self
                     self.resolvingServices.insert(service)
@@ -83,128 +85,32 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
         browser.stop()
         eventsTask?.cancel()
         eventsTask = nil
-        // Stop legacy browsers if any
-        wildcardBrowser.stop()
-        serviceBrowsers.values.forEach { $0.stop() }
-        serviceBrowsers.removeAll()
-        discoveredServices.removeAll()
         loggingCoordinator.log("🛑 Stopped Bonjour service discovery")
     }
 
     /// Gets the current status of Bonjour discovery
     func getDiscoveryStatus() -> String {
-        let browserCount = serviceBrowsers.count + (fallbackStarted ? 1 : 0) // +1 for wildcard
         let resolvingCount = resolvingServices.count
-        let discoveredCount = discoveredServices.values.flatMap { $0 }.count
-
-        return "Bonjour Status: \(browserCount) browsers, \(resolvingCount) resolving, \(discoveredCount) discovered services"
+        let recentCount = recentResolves.count
+        return "Bonjour Status: \(resolvingCount) resolving, \(recentCount) recently resolved"
     }
 
-    /// Starts fallback browsers for common service types
-    private func startFallbackBrowsers() {
-        guard !fallbackStarted else {
-            loggingCoordinator.log("⚠️ Fallback browsers already started")
-            return
-        }
-        fallbackStarted = true
-
-        let commonServiceTypes = [
-            "_http._tcp.", "_https._tcp.", "_ssh._tcp.", "_smb._tcp.",
-            "_afpovertcp._tcp.", "_airplay._tcp.", "_raop._tcp.", "_hap._tcp.",
-            "_homekit._tcp.", "_miio._udp.", "_ipp._tcp.", "_printer._tcp.",
-            "_googlecast._tcp.", "_spotify-connect._tcp.", "_rfb._tcp.",
-            "_mediaremotetv._tcp.", "_asquic._udp.", "_companion-link._tcp.",
-            "_touch-able._tcp.", "_sleep-proxy._udp.", "_device-info._tcp."
-        ]
-
-        loggingCoordinator.log("🔄 Starting fallback browsers for \(commonServiceTypes.count) service types")
-
-        var startedCount = 0
-        for serviceType in commonServiceTypes {
-            guard serviceBrowsers[serviceType] == nil else {
-                loggingCoordinator.log("⚠️ Browser already exists for \(serviceType)")
-                continue
-            }
-
-            let browser = NetServiceBrowser()
-            browser.delegate = self
-            browser.searchForServices(ofType: serviceType, inDomain: "local.")
-            serviceBrowsers[serviceType] = browser
-            startedCount += 1
-            loggingCoordinator.log("🔍 Started fallback browser for \(serviceType)")
-        }
-        loggingCoordinator.log("✅ Started \(startedCount) fallback browsers")
-    }
-
-    // MARK: - NetServiceBrowserDelegate
-
-    func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
-        if browser == wildcardBrowser {
-            // Found a new service type, start browsing for instances of this type
-            let serviceType = service.name.hasSuffix(".") ? service.name : service.name + "."
-            guard serviceBrowsers[serviceType] == nil else {
-                loggingCoordinator.log("⚠️ Service type already being browsed: \(serviceType)")
-                return
-            }
-
-            loggingCoordinator.log("📋 Discovered service type: \(serviceType)")
-
-            let typeBrowser = NetServiceBrowser()
-            typeBrowser.delegate = self
-            typeBrowser.searchForServices(ofType: serviceType, inDomain: "local.")
-            serviceBrowsers[serviceType] = typeBrowser
-            loggingCoordinator.log("🔍 Started browsing for service type: \(serviceType)")
-        } else {
-            // Found a service instance, start resolving it
-            service.delegate = self
-            service.resolve(withTimeout: 5.0)
-            resolvingServices.insert(service)
-
-            if discoveredServices[service.type] == nil {
-                discoveredServices[service.type] = []
-            }
-            discoveredServices[service.type]?.append(service)
-
-            loggingCoordinator.log("🔍 Found service instance: \(service.name) (\(service.type)) - Resolving...")
-        }
-
-        // Start fallback browsers if we haven't already
-        if !fallbackStarted {
-            startFallbackBrowsers()
-        }
-    }
-
-    func netServiceBrowser(_ browser: NetServiceBrowser, didRemove service: NetService, moreComing: Bool) {
-        guard browser != wildcardBrowser else { return }
-
-        if var services = discoveredServices[service.type] {
-            services.removeAll { $0 == service }
-            if services.isEmpty {
-                discoveredServices.removeValue(forKey: service.type)
-            } else {
-                discoveredServices[service.type] = services
-            }
-        }
-
-        resolvingServices.remove(service)
-        loggingCoordinator.log("❌ Service removed: \(service.name) (\(service.type))")
-    }
-
-    func netServiceBrowser(_ browser: NetServiceBrowser, didNotSearch errorDict: [String: NSNumber]) {
-        let errorCode = errorDict[NetService.errorCode] ?? NSNumber(value: -1)
-        loggingCoordinator.log("⚠️ Browser search failed: \(errorCode)")
-
-        // If wildcard browser fails, try starting fallback browsers immediately
-        if browser == wildcardBrowser && !fallbackStarted {
-            loggingCoordinator.log("🔄 Wildcard browser failed, starting fallback browsers")
-            startFallbackBrowsers()
-        }
+    // MARK: - Helpers
+    private func serviceKey(name: String, type: String, domain: String) -> String { "\(name)|\(type)|\(domain)" }
+    private func serviceKey(_ service: NetService) -> String { serviceKey(name: service.name, type: service.type, domain: service.domain.isEmpty ? "local." : service.domain) }
+    private func pruneRecentResolves() {
+        let cutoff = Date().addingTimeInterval(-resolveCooldown)
+        recentResolves = recentResolves.filter { $0.value >= cutoff }
     }
 
     // MARK: - NetServiceDelegate
 
     func netServiceDidResolveAddress(_ service: NetService) {
         resolvingServices.remove(service)
+        // Update dedupe state
+        let key = serviceKey(service)
+        inFlightResolveKeys.remove(key)
+        recentResolves[key] = Date()
 
         let hostname = service.hostName ?? "Unknown"
         let port = service.port
@@ -222,8 +128,8 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
 
                     var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
                     if getnameinfo(sockaddr, socklen_t(addressData.count),
-                                 &hostBuffer, socklen_t(hostBuffer.count),
-                                 nil, 0, NI_NUMERICHOST) == 0,
+                                   &hostBuffer, socklen_t(hostBuffer.count),
+                                   nil, 0, NI_NUMERICHOST) == 0,
                        let ipAddress = String(cString: hostBuffer, encoding: .utf8) {
                         if ipAddress.contains(":") {
                             ipv6Addresses.append(ipAddress)
@@ -275,6 +181,7 @@ class BonjourService: NSObject, NetServiceBrowserDelegate, NetServiceDelegate {
 
     func netService(_ service: NetService, didNotResolve errorDict: [String: NSNumber]) {
         resolvingServices.remove(service)
+        inFlightResolveKeys.remove(serviceKey(service))
         let errorCode = errorDict[NetService.errorCode] ?? NSNumber(value: -1)
         loggingCoordinator.log("⚠️ Failed to resolve service \(service.name): \(errorCode)")
     }
