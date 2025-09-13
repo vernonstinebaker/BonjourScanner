@@ -1,39 +1,28 @@
 import Foundation
-import Combine
+
 
 /// Observable device store that serves as the central in-memory data source for all services
 @MainActor
 class DeviceStore: ObservableObject {
     @Published var devices: [String: Device] = [:]
 
-    // Mutation stream: repository emits core CRUD; local subject injects classificationUpdated
-    private let mutationSubject = PassthroughSubject<DeviceMutation, Never>()
-    var mutationPublisher: AnyPublisher<DeviceMutation, Never> { mutationSubject.eraseToAnyPublisher() }
-    func emitClassificationMutation(key: String, deviceType: String?, confidence: DeviceTypeConfidence, reason: String) {
-        mutationSubject.send(.classificationUpdated(key: key, deviceType: deviceType, confidence: confidence, reason: reason))
-    }
+    // Unified mutation stream (repository CRUD + classificationUpdated injections)
+    private var mutationContinuation: AsyncStream<DeviceMutation>.Continuation?
     public private(set) lazy var mutationStream: AsyncStream<DeviceMutation> = {
-        class StreamBridge {
-            var continuation: AsyncStream<DeviceMutation>.Continuation?
-            func send(_ m: DeviceMutation) { continuation?.yield(m) }
-            func finish() { continuation?.finish() }
+        AsyncStream<DeviceMutation> { continuation in
+            mutationContinuation = continuation
         }
-        let bridge = StreamBridge()
-        let stream = AsyncStream<DeviceMutation> { continuation in
-            bridge.continuation = continuation
-        }
-        // Attach Combine sink (non-Sendable) confined to MainActor lifecycle
-        mutationBridgeCancellable = mutationPublisher.sink { mutation in
-            bridge.send(mutation)
-        }
-        return stream
     }()
+
+    func emitClassificationMutation(key: String, deviceType: String?, confidence: DeviceTypeConfidence, reason: String) {
+        mutationContinuation?.yield(.classificationUpdated(key: key, deviceType: deviceType, confidence: confidence, reason: reason))
+    }
 
     private let loggingCoordinator: LoggingCoordinator
     private let classificationService: DeviceClassificationService
     private var classificationCoordinator: ClassificationDedupeCoordinator?
     private let repository = DeviceRepository.Repository() // Single source of truth (actor)
-    private var mutationBridgeCancellable: AnyCancellable? // Retains sink bridging Combine -> AsyncStream
+    // Removed Combine bridging; using direct continuation
     private var repositoryMutationTask: Task<Void, Never>? = nil
 
     init(loggingCoordinator: LoggingCoordinator, classificationService: DeviceClassificationService, loadFromICloud: Bool = true) {
@@ -44,12 +33,12 @@ class DeviceStore: ObservableObject {
         // Prime mutation stream early so any mutations during init (offline loads) are captured
         _ = mutationStream
 
-        // Bridge repository mutation stream into local subject
+        // Bridge repository mutation stream into unified continuation
         repositoryMutationTask = Task { [weak self, repository] in
             guard let self else { return }
             for await mutation in repository.mutations {
                 await MainActor.run { [weak self] in
-                    self?.mutationSubject.send(mutation)
+                    self?.mutationContinuation?.yield(mutation)
                 }
             }
         }
