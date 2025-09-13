@@ -37,6 +37,9 @@ class DeviceStore: ObservableObject {
         self.loggingCoordinator = loggingCoordinator
         self.classificationService = classificationService
 
+        // Prime mutation stream early so any mutations during init (offline loads) are captured
+        _ = mutationStream
+
         // Load devices from iCloud KV store at initialization (optional)
         if loadFromICloud {
             loadFromiCloud()
@@ -172,7 +175,6 @@ class DeviceStore: ObservableObject {
         if let vendor = vendor, device.vendor == nil {
             device.vendor = vendor
             updateDevice(key: key, device: device)
-            mutationSubject.send(.vendorEnriched(key: key, vendor: vendor))
             loggingCoordinator.log("🏢 Updated \(key) with vendor: \(vendor)")
         }
     }

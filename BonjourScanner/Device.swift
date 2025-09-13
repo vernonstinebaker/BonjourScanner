@@ -102,7 +102,6 @@ public enum DeviceMutation: Sendable, Equatable {
     case update(key: String, device: Device)
     case remove(key: String)
     case clear
-    case vendorEnriched(key: String, vendor: String)
     case classificationUpdated(key: String, deviceType: String?, confidence: DeviceTypeConfidence, reason: String)
 }
 

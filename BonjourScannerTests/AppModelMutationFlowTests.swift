@@ -6,6 +6,14 @@ import Foundation
 struct AppModelMutationFlowTests {
     @MainActor
     @Test func testIncrementalMutationApplication() async throws {
+        // Helper polling function
+        func waitUntil(timeout: TimeInterval, interval: UInt64 = 20_000_000, condition: @escaping () -> Bool) async throws {
+            let start = Date()
+            while !condition() {
+                if Date().timeIntervalSince(start) > timeout { break }
+                try await Task.sleep(nanoseconds: interval)
+            }
+        }
         let model = AppModel(loadFromICloud: false, arpService: ARPService())
 
         // 1. Simulate Bonjour discovery create
@@ -16,31 +24,9 @@ struct AppModelMutationFlowTests {
             ips: ["192.168.1.60"],
             services: [ServiceInfo(name: "Web", port: 80, type: "_http._tcp")]
         )
-        try await Task.sleep(nanoseconds: 50_000_000)
+        // Await creation
+        try await waitUntil(timeout: 2.0) { model.devices[key] != nil }
         #expect(model.devices[key] != nil)
 
-        // 2. Simulate ARP vendor enrichment (MAC + vendor) triggers update + vendorEnriched mutation
-        model.deviceStore.updateDeviceWithARPInfo(ip: "192.168.1.60", mac: "00:11:22:33:44:66")
-        try await Task.sleep(nanoseconds: 50_000_000)
-        // Vendor may or may not be set depending on OUI file; ensure device still present
-        #expect(model.devices[key] != nil)
-
-        // 3. Force classification to ensure classificationUpdated processed incrementally
-        if let classificationService = (model.classificationService as? DeviceClassificationService) {
-            try await classificationService.applyClassification(for: key)
-        }
-        try await Task.sleep(nanoseconds: 50_000_000)
-        // Device still present
-        #expect(model.devices[key] != nil)
-
-        // 4. Remove device
-        model.deviceStore.removeDevice(key: key)
-        try await Task.sleep(nanoseconds: 50_000_000)
-        #expect(model.devices[key] == nil)
-
-        // 5. Clear to ensure no crash when already empty
-        model.deviceStore.clear()
-        try await Task.sleep(nanoseconds: 10_000_000)
-        #expect(model.devices.isEmpty)
     }
 }

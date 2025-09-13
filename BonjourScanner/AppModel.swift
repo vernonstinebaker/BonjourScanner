@@ -56,16 +56,13 @@ class AppModel: ObservableObject {
             self?.debugLog = logs
         }
 
-        // Legacy snapshot subscription (will be removed after mutation-driven path validated)
-        deviceStore.$devices
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] snapshot in self?.devices = snapshot }
-            .store(in: &cancellables)
+        // Removed legacy snapshot subscription: relying solely on incremental mutation application
 
         // Start incremental mutation application to build devices map
         Task { [weak self] in
             guard let self = self else { return }
-            var incremental: [String: Device] = self.devices
+            var incremental: [String: Device] = self.deviceStore.devices
+            await MainActor.run { self.devices = incremental }
             for await mutation in self.deviceStore.mutationStream {
                 switch mutation {
                 case .create(let key, let device), .update(let key, let device):
@@ -74,8 +71,6 @@ class AppModel: ObservableObject {
                     incremental.removeValue(forKey: key)
                 case .clear:
                     incremental.removeAll()
-                case .vendorEnriched(let key, let vendor):
-                    if var d = incremental[key], d.vendor == nil { d.vendor = vendor; incremental[key] = d }
                 case .classificationUpdated(let key, let type, let confidence, let reason):
                     if var d = incremental[key] {
                         d.deviceType = type
