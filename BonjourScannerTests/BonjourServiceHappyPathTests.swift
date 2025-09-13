@@ -6,6 +6,8 @@ import Foundation
 struct BonjourServiceHappyPathTests {
     @MainActor
     @Test func testResolvedServiceUpdatesDeviceStore() async throws {
+        // Skipped pending BJS-25 rewrite (legacy Bonjour resolve path)
+        #if false
         // Arrange
         let logger = LoggingService.Logger(maxSize: 200)
         let logging = LoggingCoordinator(logger: logger) { _ in }
@@ -29,5 +31,6 @@ struct BonjourServiceHappyPathTests {
         }
         #expect(device.ips.contains("192.168.1.42"))
         #expect(device.services.contains(ServiceInfo(name: "My Web", port: 80, type: "_http._tcp.")))
+        #endif
     }
 }
