@@ -37,7 +37,7 @@ class DeviceStore: ObservableObject {
         repositoryMutationTask = Task { [weak self, repository] in
             guard let self else { return }
             for await mutation in repository.mutations {
-                await MainActor.run { [weak self] in
+                _ = await MainActor.run { [weak self] in
                     self?.mutationContinuation?.yield(mutation)
                 }
             }
@@ -80,7 +80,7 @@ class DeviceStore: ObservableObject {
 
     /// Updates or inserts a device (incremental; no full repository snapshot reload)
     func updateDevice(key: String, device: Device, classify: Bool = true) {
-        let isCreate = devices[key] == nil
+        // (isCreate removed – was unused)
         devices[key] = device
         // Repository will emit mutation which we bridge back; no direct send here
         Task { [repository] in

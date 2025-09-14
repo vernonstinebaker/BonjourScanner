@@ -475,7 +475,7 @@ public class ARPService: ARPServiceProtocol {
             return (mac: mac, vendor: vendor)
         }
         let mac = try await worker.getMAC(for: ip)
-        let vendor = try mac.flatMap { try? self.getVendorSync(from: $0) }
+        let vendor = mac.flatMap { try? self.getVendorSync(from: $0) }
         return (mac: mac, vendor: vendor)
     }
 }
