@@ -5,7 +5,9 @@ import Combine
 @MainActor
 class AppModel: ObservableObject {
     deinit {
-        shutdown()
+        Task { @MainActor [self] in
+            self.shutdown()
+        }
     }
     private let logLevelDefaultsKey = "logLevelThreshold"
     // Published state
