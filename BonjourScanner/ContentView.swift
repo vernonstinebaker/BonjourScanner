@@ -179,8 +179,11 @@ struct ContentView: View {
             } else { Text("Device not found") }
         }
         .sheet(isPresented: $isSearchPresented) { searchSheet }
-        .sheet(isPresented: $isSettingsPresented) { settingsSheet }
+        .sheet(isPresented: $isSettingsPresented) { SettingsView(isPresented: $isSettingsPresented).environmentObject(appModel) }
         .onAppear { /* AppModel already drives discovery and snapshots */ }
+        .onReceive(NotificationCenter.default.publisher(for: .showSettingsRequested)) { _ in
+            isSettingsPresented = true
+        }
 
     }
 
@@ -373,36 +376,9 @@ struct ContentView: View {
         }
     }
 
-    private var settingsSheet: some View {
-        NavigationStack {
-            Form {
-                Section(header: Text("Logging")) {
-                    Picker("Log Level", selection: Binding(get: { appModel.logLevel }, set: { appModel.setLogLevel($0) })) {
-                        ForEach(LoggingService.LogLevel.allCases, id: \.self) { level in
-                            Text(levelName(level)).tag(level)
-                        }
-                    }
-                }
-                Section {
-                    Button("Close") { isSettingsPresented = false }
-                }
-            }
-            .navigationTitle("Settings")
-            .toolbar { ToolbarItem(placement: .automatic) { Button("Done") { isSettingsPresented = false } } }
-        }
-    }
 
-    private func levelName(_ level: LoggingService.LogLevel) -> String {
-        switch level {
-        case .trace: return "Trace"
-        case .debug: return "Debug"
-        case .info: return "Info"
-        case .warn: return "Warn"
-        case .error: return "Error"
-        }
-    }
+
 }
-
 
 // MARK: - Device Card
 fileprivate struct DeviceCardView: View {

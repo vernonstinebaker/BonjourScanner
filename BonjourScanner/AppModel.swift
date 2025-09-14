@@ -138,6 +138,11 @@ class AppModel: ObservableObject {
         loggingCoordinator.log("🗑️ All data cleared - KV store and local devices removed", level: .info)
     }
 
+    func clearKVStore() {
+        kvStore.clearDevices()
+        loggingCoordinator.log("🗑️ KV store cleared", level: .info)
+    }
+
     func toggleLogging() {
         Task { await logger.toggleLogging() }
     }

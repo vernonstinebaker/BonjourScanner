@@ -25,29 +25,26 @@ struct BonjourScannerApp: App {
             }
         }
         .commands {
-            FileCommands(appModel: appModel)
+            AppMenuCommands(appModel: appModel)
         }
     }
 }
 
-struct FileCommands: Commands {
+extension Notification.Name {
+    static let showSettingsRequested = Notification.Name("showSettingsRequested")
+}
+
+struct AppMenuCommands: Commands {
     let appModel: AppModel
 
     var body: some Commands {
-        CommandGroup(after: .newItem) {
-            Divider()
-            Button("Clear KV Store") {
-                Task { await clearKVStore() }
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings...") {
+                NotificationCenter.default.post(name: .showSettingsRequested, object: nil)
             }
-            .keyboardShortcut("k", modifiers: [.command, .shift])
-            Button("Toggle Logging") {
-                appModel.toggleLogging()
-            }
-            .keyboardShortcut("l", modifiers: [.command, .shift])
+            .keyboardShortcut(",", modifiers: [.command])
         }
-    }
+        
 
-    private func clearKVStore() async {
-        appModel.clearAllData()
     }
 }
