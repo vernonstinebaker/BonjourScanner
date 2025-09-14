@@ -1,5 +1,10 @@
 import XCTest
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 @testable import BonjourScanner
 
 final class ServiceChipColorTests: XCTestCase {
@@ -7,7 +12,8 @@ final class ServiceChipColorTests: XCTestCase {
     private func components(_ color: Color) -> (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat) {
         #if os(macOS)
         let ns = NSColor(color)
-        return (ns.redComponent, ns.greenComponent, ns.blueComponent, ns.alphaComponent)
+        let converted = ns.usingColorSpace(.deviceRGB) ?? ns
+        return (converted.redComponent, converted.greenComponent, converted.blueComponent, converted.alphaComponent)
         #else
         let ui = UIColor(color)
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -25,29 +31,28 @@ final class ServiceChipColorTests: XCTestCase {
             "airplay audio", "airplay", "homekit", "printer", "ipp",
             "mi io cloud", "chromecast", "spotify", ":weird"
         ]
-        // Collect colors
-        let colors = labels.map { serviceChipColor(for: $0) }
-        XCTAssertEqual(colors.count, labels.count)
-        // Basic sanity: no color is fully transparent
-        for c in colors { XCTAssertNotEqual(c.opacity, 0.0) }
-        // Group pairs that intentionally should share identical base hues
-        let httpColor = serviceChipColor(for: "http")
-        let httpsColor = serviceChipColor(for: "https")
-        // Opacity distinction: https fully opaque, http slightly translucent
-        XCTAssertNotEqual(httpColor.opacity, httpsColor.opacity, "HTTP variant should differ by opacity")
-        let printerColor = serviceChipColor(for: "printer")
-        let ippColor = serviceChipColor(for: "ipp")
-        // Expect identical color reference for printer vs ipp
-        XCTAssertTrue(colorsEqual(printerColor, ippColor), "Printer and IPP should map to same color")
+        // Collect colors and ensure non-zero alpha
+        for label in labels {
+            let color = serviceChipColor(for: label)
+            let comp = components(color)
+            XCTAssertGreaterThan(comp.a, 0.0, "Color for \(label) unexpectedly fully transparent")
+        }
+        // HTTP vs HTTPS opacity distinction
+        let httpA = components(serviceChipColor(for: "http")).a
+        let httpsA = components(serviceChipColor(for: "https")).a
+        XCTAssertNotEqual(httpA, httpsA, "HTTP variant should differ by opacity from HTTPS")
+        // Printer vs IPP identical
+        let printer = serviceChipColor(for: "printer")
+        let ipp = serviceChipColor(for: "ipp")
+        XCTAssertTrue(colorsEqual(printer, ipp), "Printer and IPP should map to same color")
         // AirPlay variants differ by opacity
-        let airplay = serviceChipColor(for: "airplay")
-        let airplayAudio = serviceChipColor(for: "airplay audio")
-        XCTAssertNotEqual(airplay.opacity, airplayAudio.opacity)
+        let airplay = components(serviceChipColor(for: "airplay")).a
+        let airplayAudio = components(serviceChipColor(for: "airplay audio")).a
+        XCTAssertNotEqual(airplay, airplayAudio, "AirPlay audio should have different opacity")
     }
 
     func testFallbackColor() {
         let fallback = serviceChipColor(for: "unknown-service")
-        // Unknown should not collide with a known strong color like SSH
         let ssh = serviceChipColor(for: "ssh")
         XCTAssertFalse(colorsEqual(fallback, ssh))
     }
