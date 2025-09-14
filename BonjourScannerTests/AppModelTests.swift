@@ -17,6 +17,7 @@ struct AppModelTests {
         // Allow combine sink to propagate
         try await Task.sleep(nanoseconds: 50_000_000)
         #expect(appModel.devices["Snapshot.local"]?.hostname == "Snapshot.local")
+        appModel.__test_shutdown()
     }
 
     @MainActor
@@ -31,6 +32,7 @@ struct AppModelTests {
         #expect(appModel.isPaused == true)
         appModel.togglePauseResume()
         #expect(appModel.isPaused == false)
+        appModel.__test_shutdown()
     }
 }
 #endif

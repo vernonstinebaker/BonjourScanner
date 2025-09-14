@@ -4,6 +4,9 @@ import Combine
 /// AppModel directly coordinates services and publishes state for SwiftUI
 @MainActor
 class AppModel: ObservableObject {
+    deinit {
+        shutdown()
+    }
     private let logLevelDefaultsKey = "logLevelThreshold"
     // Published state
     @Published var devices: [String: Device] = [:]
@@ -329,12 +332,26 @@ class AppModel: ObservableObject {
 
     // MARK: - Helpers
 
+    func shutdown() {
+        cancelSubnetScan()
+        bonjourService.stopDiscovery()
+        loggingCoordinator.log("🛑 AppModel shutdown invoked", level: .info)
+    }
+
     private func getNetworkFromIP(_ ip: String) -> String? {
         let components = ip.split(separator: ".")
         if components.count >= 3 { return "\(components[0]).\(components[1]).\(components[2])" }
         return nil
     }
 }
+
+#if DEBUG
+extension AppModel {
+    func __test_shutdown() {
+        shutdown()
+    }
+}
+#endif
 
 private extension Array {
     func chunked(into size: Int) -> [[Element]] {
