@@ -1,6 +1,7 @@
 import XCTest
 @testable import BonjourScanner
 
+@MainActor
 final class ClassificationMutationEmissionTests: XCTestCase {
     func testClassificationUpdatedMutationEmitted() async throws {
         let logger = LoggingService.Logger(maxSize: 100)
