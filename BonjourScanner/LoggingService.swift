@@ -1,14 +1,28 @@
 import Foundation
 
 struct LoggingService {
+    enum LogLevel: Int, CaseIterable, Sendable {
+        case trace = 0
+        case debug
+        case info
+        case warn
+        case error
+
+        // Ordering by raw value (lower = more verbose).
+
+
+    }
+
     actor Logger {
         private var logs: [String] = []
         private let maxSize: Int
         private let logFileURL: URL?
         private var isEnabled: Bool = true
+        private var threshold: LogLevel = .info
 
-        init(maxSize: Int = 1000) {
+        init(maxSize: Int = 1000, threshold: LogLevel = .info) {
             self.maxSize = maxSize
+            self.threshold = threshold
             // Create log file in Documents directory
             if let documentsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                 self.logFileURL = documentsDir.appendingPathComponent("bonjour_scanner_debug.log")
@@ -17,10 +31,24 @@ struct LoggingService {
             }
         }
 
-        func log(_ message: String) {
-            guard isEnabled else { return }
+        func setThreshold(_ newValue: LogLevel) {
+            threshold = newValue
+        }
 
-            let timestampedMessage = "[\(Date())] \(message)"
+        func getThreshold() -> LogLevel { threshold }
+
+        func log(_ message: String, level: LogLevel = .info) {
+            guard isEnabled, level.rawValue >= threshold.rawValue else { return }
+
+            let levelString: String
+            switch level {
+            case .trace: levelString = "TRACE"
+            case .debug: levelString = "DEBUG"
+            case .info: levelString = "INFO"
+            case .warn: levelString = "WARN"
+            case .error: levelString = "ERROR"
+            }
+            let timestampedMessage = "[\(Date())][\(levelString)] \(message)"
             logs.append(timestampedMessage)
             if logs.count > maxSize {
                 logs.removeFirst(logs.count - maxSize)
@@ -42,29 +70,22 @@ struct LoggingService {
                         try data.write(to: logFileURL)
                     }
                 } catch {
-                    // Log file write failed - silently ignore to avoid recursion
+                    // Silently ignore file write errors
                 }
             }
         }
 
-        func getLogs() -> [String] {
-            logs
-        }
+        func getLogs() -> [String] { logs }
 
         func clear() {
             logs.removeAll()
-            // Clear log file too
             if let logFileURL = logFileURL {
                 try? FileManager.default.removeItem(at: logFileURL)
             }
         }
 
-        func toggleLogging() {
-            isEnabled.toggle()
-        }
+        func toggleLogging() { isEnabled.toggle() }
 
-        func isLoggingEnabled() -> Bool {
-            isEnabled
-        }
+        func isLoggingEnabled() -> Bool { isEnabled }
     }
 }

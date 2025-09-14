@@ -97,7 +97,7 @@ class DeviceStore: ObservableObject {
                     do {
                         try await classificationService.applyClassification(for: key)
                     } catch {
-                        loggingCoordinator.log("⚠️ Classification failed for \(key): \(error.localizedDescription)")
+                        loggingCoordinator.log("⚠️ Classification failed for \(key): \(error.localizedDescription)", level: .warn)
                     }
                 }
             }
@@ -124,17 +124,17 @@ class DeviceStore: ObservableObject {
 
     /// Updates device with ARP information (MAC address)
     func updateDeviceWithARPInfo(ip: String, mac: String) {
-        loggingCoordinator.log("🔍 updateDeviceWithARPInfo called for IP: \(ip), MAC: \(mac)")
+        loggingCoordinator.log("🔍 updateDeviceWithARPInfo called for IP: \(ip), MAC: \(mac)", level: .trace)
 
         // Use current snapshot to compute changes
         if let existingKey = findDeviceKeyByIP(ip) {
-            loggingCoordinator.log("🔗 Found existing device for IP \(ip): \(existingKey)")
+            loggingCoordinator.log("🔗 Found existing device for IP \(ip): \(existingKey)", level: .debug)
             guard var existingDevice = devices[existingKey] else { return }
 
             // Update MAC if not already set
             if existingDevice.mac == nil {
                 existingDevice.mac = mac
-                loggingCoordinator.log("🔗 Updated \(existingKey) with MAC: \(mac)")
+                loggingCoordinator.log("🔗 Updated \(existingKey) with MAC: \(mac)", level: .info)
 
                 // Trigger vendor lookup for new MAC
                 updateDeviceWithVendorInfo(key: existingKey, mac: mac)
@@ -142,12 +142,12 @@ class DeviceStore: ObservableObject {
 
             // Update lastSeen to confirm device is online
             existingDevice.lastSeen = Date()
-            loggingCoordinator.log("🔗 Confirmed \(existingKey) is online via ARP")
+            loggingCoordinator.log("🔗 Confirmed \(existingKey) is online via ARP", level: .debug)
 
             updateDevice(key: existingKey, device: existingDevice)
 
         } else {
-            loggingCoordinator.log("🆕 Creating new device for IP: \(ip)")
+            loggingCoordinator.log("🆕 Creating new device for IP: \(ip)", level: .info)
             // Create new device stub with ARP info
             let deviceKey = ip // Use IP as key for ARP-only devices
             let newDevice = Device(
@@ -164,7 +164,7 @@ class DeviceStore: ObservableObject {
             )
 
             updateDevice(key: deviceKey, device: newDevice)
-            loggingCoordinator.log("🆕 Created ARP device: \(deviceKey) (MAC: \(mac))")
+            loggingCoordinator.log("🆕 Created ARP device: \(deviceKey) (MAC: \(mac))", level: .info)
 
             // Trigger vendor lookup
             updateDeviceWithVendorInfo(key: deviceKey, mac: mac)
@@ -185,7 +185,7 @@ class DeviceStore: ObservableObject {
                 guard var latest = self.devices[key], latest.vendor == nil else { return }
                 latest.vendor = foundVendor
                 self.updateDevice(key: key, device: latest)
-                self.loggingCoordinator.log("🏢 Updated \(key) with vendor: \(foundVendor)")
+                self.loggingCoordinator.log("🏢 Updated \(key) with vendor: \(foundVendor)", level: .info)
             }
         }
     }
@@ -213,7 +213,7 @@ class DeviceStore: ObservableObject {
             if let foundKey = findDeviceKeyByIP(ip) {
                 targetKey = foundKey
                 existingDevice = devices[foundKey]
-                loggingCoordinator.log("🔗 Found existing device by IP \(ip), merging with key: \(targetKey)")
+                loggingCoordinator.log("🔗 Found existing device by IP \(ip), merging with key: \(targetKey)", level: .debug)
                 break
             }
         }
@@ -250,9 +250,9 @@ class DeviceStore: ObservableObject {
         updateDevice(key: targetKey, device: updatedDevice)
 
         if existingDevice == nil {
-            loggingCoordinator.log("📡 Created Bonjour device: \(targetKey) (\(services.count) services)")
+            loggingCoordinator.log("📡 Created Bonjour device: \(targetKey) (\(services.count) services)", level: .info)
         } else {
-            loggingCoordinator.log("🔄 Updated Bonjour device: \(targetKey) (+\(services.count) services)")
+            loggingCoordinator.log("🔄 Updated Bonjour device: \(targetKey) (+\(services.count) services)", level: .debug)
         }
     }
 
@@ -302,7 +302,7 @@ class DeviceStore: ObservableObject {
         }
 
         if mergedCount > 0 {
-            loggingCoordinator.log("🔄 Merged \(mergedCount) offline devices")
+            loggingCoordinator.log("🔄 Merged \(mergedCount) offline devices", level: .info)
         }
     }
 

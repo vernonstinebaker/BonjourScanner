@@ -101,25 +101,25 @@ class AppModel: ObservableObject {
 
     func saveOfflineData() {
         let currentDevices = deviceStore.devices
-        loggingCoordinator.log("💾 Saving \(currentDevices.count) devices to offline storage")
+        loggingCoordinator.log("💾 Saving \(currentDevices.count) devices to offline storage", level: .info)
         // Save to iCloud KV
         kvStore.saveDevices(currentDevices)
         // Also save to local snapshot as fallback (off-main)
         Task.detached(priority: .utility) { [snapshotStore, loggingCoordinator] in
             do {
                 try await snapshotStore.saveAsync(devices: currentDevices, metadata: ["savedAt": ISO8601DateFormatter().string(from: Date())])
-                await MainActor.run { loggingCoordinator.log("✅ Saved local snapshot with \(currentDevices.count) devices") }
+                await MainActor.run { loggingCoordinator.log("✅ Saved local snapshot with \(currentDevices.count) devices", level: .info) }
             } catch {
-                await MainActor.run { loggingCoordinator.log("⚠️ Failed to save local snapshot: \(error.localizedDescription)") }
+                await MainActor.run { loggingCoordinator.log("⚠️ Failed to save local snapshot: \(error.localizedDescription)", level: .warn) }
             }
         }
-        loggingCoordinator.log("✅ Successfully saved \(currentDevices.count) devices to offline storage")
+        loggingCoordinator.log("✅ Successfully saved \(currentDevices.count) devices to offline storage", level: .info)
     }
 
     func clearAllData() {
         kvStore.clearDevices()
         deviceStore.clear()
-        loggingCoordinator.log("🗑️ All data cleared - KV store and local devices removed")
+        loggingCoordinator.log("🗑️ All data cleared - KV store and local devices removed", level: .info)
     }
 
     func toggleLogging() {
@@ -132,79 +132,79 @@ class AppModel: ObservableObject {
     // MARK: - Discovery Pipeline
 
     private func executeDiscoveryPipeline() async {
-        loggingCoordinator.log("🚀 Starting device discovery pipeline")
+        loggingCoordinator.log("🚀 Starting device discovery pipeline", level: .info)
         await loadOfflineData()
         await performARPScan()
         await startBonjourDiscovery()
-        loggingCoordinator.log("✅ Discovery pipeline completed successfully")
+        loggingCoordinator.log("✅ Discovery pipeline completed successfully", level: .info)
     }
 
     private func performRefresh() async {
-        loggingCoordinator.log("🔄 Refreshing device status")
+        loggingCoordinator.log("🔄 Refreshing device status", level: .info)
         await performARPScan()
         await startBonjourDiscovery()
-        loggingCoordinator.log("✅ Refresh completed")
+        loggingCoordinator.log("✅ Refresh completed", level: .info)
     }
 
     private func detectAndSetNetwork() async {
-        loggingCoordinator.log("🌐 Detecting current network for KV store")
+        loggingCoordinator.log("🌐 Detecting current network for KV store", level: .debug)
         do {
             if let primaryIP = try arpService.getLocalIP(), let network = getNetworkFromIP(primaryIP) {
                 kvStore.setNetwork(network)
-                loggingCoordinator.log("✅ Network detected and set: \(network)")
+                loggingCoordinator.log("✅ Network detected and set: \(network)", level: .info)
             } else {
-                loggingCoordinator.log("⚠️ Could not detect network, using default")
+                loggingCoordinator.log("⚠️ Could not detect network, using default", level: .warn)
                 kvStore.setNetwork("unknown")
             }
         } catch {
-            loggingCoordinator.log("⚠️ Network detection failed: \(error.localizedDescription)")
+            loggingCoordinator.log("⚠️ Network detection failed: \(error.localizedDescription)", level: .warn)
             kvStore.setNetwork("unknown")
         }
     }
 
     private func loadOfflineData() async {
-        loggingCoordinator.log("📥 PHASE 1: Loading offline device data")
+        loggingCoordinator.log("📥 PHASE 1: Loading offline device data", level: .info)
         await detectAndSetNetwork()
 
         var loadedFromCloud = false
         if kvStore.isICloudAvailable {
-            loggingCoordinator.log("🔍 Checking for offline data in iCloud KV store")
+            loggingCoordinator.log("🔍 Checking for offline data in iCloud KV store", level: .debug)
             if let offlineDevices = kvStore.loadDevices() {
-                loggingCoordinator.log("📦 Loaded \(offlineDevices.count) devices from iCloud")
+                loggingCoordinator.log("📦 Loaded \(offlineDevices.count) devices from iCloud", level: .info)
                 deviceStore.mergeOfflineDevices(offlineDevices)
                 loadedFromCloud = true
             } else {
-                loggingCoordinator.log("ℹ️ No offline data found in iCloud")
+                loggingCoordinator.log("ℹ️ No offline data found in iCloud", level: .info)
             }
         } else {
-            loggingCoordinator.log("ℹ️ iCloud not available")
+            loggingCoordinator.log("ℹ️ iCloud not available", level: .warn)
         }
 
         if !loadedFromCloud {
             do {
                 if let localDevices = try await snapshotStore.loadAsync() {
-                    loggingCoordinator.log("📦 Loaded \(localDevices.count) devices from local snapshot")
+                    loggingCoordinator.log("📦 Loaded \(localDevices.count) devices from local snapshot", level: .info)
                     deviceStore.mergeOfflineDevices(localDevices)
                 } else {
-                    loggingCoordinator.log("ℹ️ No local snapshot found")
+                    loggingCoordinator.log("ℹ️ No local snapshot found", level: .info)
                 }
             } catch {
-                loggingCoordinator.log("⚠️ Failed to load local snapshot: \(error.localizedDescription)")
+                loggingCoordinator.log("⚠️ Failed to load local snapshot: \(error.localizedDescription)", level: .warn)
             }
         }
     }
 
     func performARPScan() async {
-        loggingCoordinator.log("🔍 PHASE 2: Performing ARP network scan")
+        loggingCoordinator.log("🔍 PHASE 2: Performing ARP network scan", level: .info)
         // Fetch ARP table off-main to avoid blocking UI
         // Capture ARP table on main (call not marked nonisolated), then process off-main if heavy
         let arpTable = arpService.getARPTable()
-        loggingCoordinator.log("📋 Found \(arpTable.count) devices in ARP table")
+        loggingCoordinator.log("📋 Found \(arpTable.count) devices in ARP table", level: .debug)
 
         for (ip, mac) in arpTable {
-            loggingCoordinator.log("🔍 Processing ARP entry: \(ip) -> \(mac)")
+            loggingCoordinator.log("🔍 Processing ARP entry: \(ip) -> \(mac)", level: .trace)
             deviceStore.updateDeviceWithARPInfo(ip: ip, mac: mac)
-            loggingCoordinator.log("✅ Processed ARP entry: \(ip)")
+            loggingCoordinator.log("✅ Processed ARP entry: \(ip)", level: .trace)
         }
 
         // Start subnet scanning in background (non-blocking). Cancel any existing first.
@@ -217,29 +217,29 @@ class AppModel: ObservableObject {
     private var activeSubnetScanTask: Task<Void, Never>? = nil
 
     func cancelSubnetScan() {
-        loggingCoordinator.log("🛑 Cancelling subnet scan (requested)")
+        loggingCoordinator.log("🛑 Cancelling subnet scan (requested)", level: .info)
         activeSubnetScanTask?.cancel()
         activeSubnetScanTask = nil
         Task { await arpService.cancelActiveARPProcesses() }
     }
 
     private func performSubnetScan() async {
-        loggingCoordinator.log("🌐 Starting subnet ARP scanning")
+        loggingCoordinator.log("🌐 Starting subnet ARP scanning", level: .info)
         do {
             // Async API to avoid blocking main
             let subnetIPs = try await arpService.scanLocalSubnetAsync()
-            loggingCoordinator.log("📡 Scanning \(subnetIPs.count) IPs in subnet")
+            loggingCoordinator.log("📡 Scanning \(subnetIPs.count) IPs in subnet", level: .debug)
 
             let batchSize = 10
             let maxBatches = 5
 
             for (batchIndex, batch) in subnetIPs.chunked(into: batchSize).enumerated() {
                 if Task.isCancelled {
-                    loggingCoordinator.log("🛑 Subnet scan cancelled before batch \(batchIndex)")
+                    loggingCoordinator.log("🛑 Subnet scan cancelled before batch \(batchIndex)", level: .info)
                     break
                 }
                 if batchIndex >= maxBatches {
-                    loggingCoordinator.log("⏹️ Subnet scan limited to \(maxBatches * batchSize) IPs")
+                    loggingCoordinator.log("⏹️ Subnet scan limited to \(maxBatches * batchSize) IPs", level: .info)
                     break
                 }
 
@@ -266,23 +266,23 @@ class AppModel: ObservableObject {
                 // Short delay between batches; cancel responsive
                 try await Task.sleep(nanoseconds: 100_000_000)
                 if Task.isCancelled {
-                    loggingCoordinator.log("🛑 Subnet scan cancelled after batch \(batchIndex)")
+                    loggingCoordinator.log("🛑 Subnet scan cancelled after batch \(batchIndex)", level: .info)
                     break
                 }
             }
 
             if Task.isCancelled {
-                loggingCoordinator.log("⏹️ Subnet scan terminated early (cancelled)")
+                loggingCoordinator.log("⏹️ Subnet scan terminated early (cancelled)", level: .info)
             } else {
-                loggingCoordinator.log("✅ Subnet scan completed")
+                loggingCoordinator.log("✅ Subnet scan completed", level: .info)
             }
         } catch {
-            loggingCoordinator.log("⚠️ Subnet scan failed: \(error.localizedDescription)")
+            loggingCoordinator.log("⚠️ Subnet scan failed: \(error.localizedDescription)", level: .warn)
         }
     }
 
     private func startBonjourDiscovery() async {
-        loggingCoordinator.log("📡 PHASE 3: Starting Bonjour discovery")
+        loggingCoordinator.log("📡 PHASE 3: Starting Bonjour discovery", level: .info)
         bonjourService.startDiscovery()
     }
 
@@ -302,8 +302,8 @@ class AppModel: ObservableObject {
     }
 
     private func handleICloudSync() async {
-        loggingCoordinator.log("☁️ iCloud data changed, syncing...")
-        loggingCoordinator.log("ℹ️ Skipping iCloud sync to prevent repeated KV loads")
+        loggingCoordinator.log("☁️ iCloud data changed, syncing...", level: .debug)
+        loggingCoordinator.log("ℹ️ Skipping iCloud sync to prevent repeated KV loads", level: .debug)
     }
 
     // MARK: - Helpers

@@ -24,13 +24,13 @@ class LoggingCoordinator {
         self.debugLogUpdateHandler = handler
     }
 
-    /// Logs a message and updates the debug log
-    func log(_ message: String) {
+    /// Logs a message (default level .info)
+    func log(_ message: String, level: LoggingService.LogLevel = .info) {
         let timestamp = String(format: "%0.3f", Date().timeIntervalSince1970)
-        let line = "[\(timestamp)] \(message)"
+        let line = "[ts:\(timestamp)] \(message)"
 
         Task {
-            await logger.log(line)
+            await logger.log(line, level: level)
             let logs = await logger.getLogs()
             await MainActor.run {
                 self.debugLog = logs
@@ -39,26 +39,29 @@ class LoggingCoordinator {
         }
     }
 
+    /// Adjust log level threshold
+    func setThreshold(_ level: LoggingService.LogLevel) {
+        Task { await logger.setThreshold(level) }
+    }
+
+    func getThreshold(completion: @escaping (LoggingService.LogLevel) -> Void) {
+        Task { let t = await logger.getThreshold(); completion(t) }
+    }
+
     /// Schedules a throttled UI update to prevent overwhelming the main thread
     private func scheduleThrottledUIUpdate(_ logs: [String]) {
-        // Cancel any pending update
         pendingUIUpdate?.cancel()
-
         let now = Date()
         let timeSinceLastUpdate = now.timeIntervalSince(lastUIUpdateTime)
-
         if timeSinceLastUpdate >= uiUpdateThrottleInterval {
-            // Update immediately if enough time has passed
             lastUIUpdateTime = now
             debugLogUpdateHandler(logs)
         } else {
-            // Schedule delayed update
             let workItem = DispatchWorkItem { [weak self] in
                 guard let self = self else { return }
                 self.lastUIUpdateTime = Date()
                 self.debugLogUpdateHandler(logs)
             }
-
             pendingUIUpdate = workItem
             DispatchQueue.main.asyncAfter(
                 deadline: .now() + (uiUpdateThrottleInterval - timeSinceLastUpdate),
@@ -68,7 +71,5 @@ class LoggingCoordinator {
     }
 
     /// Gets the current debug logs
-    func getDebugLogs() -> [String] {
-        debugLog
-    }
+    func getDebugLogs() -> [String] { debugLog }
 }

@@ -45,10 +45,10 @@ class BonjourService: NSObject, NetServiceDelegate {
     /// Starts Bonjour service discovery
     func startDiscovery() {
         guard !isPaused else {
-            loggingCoordinator.log("⚠️ Discovery is paused, not starting")
+            loggingCoordinator.log("⚠️ Discovery is paused, not starting", level: .warn)
             return
         }
-        loggingCoordinator.log("🚀 Starting Bonjour service discovery (BonjourBrowser)")
+        loggingCoordinator.log("🚀 Starting Bonjour service discovery (BonjourBrowser)", level: .info)
         browser.start()
         // Listen to browser events and resolve services as they arrive
         eventsTask?.cancel()
@@ -61,7 +61,7 @@ class BonjourService: NSObject, NetServiceDelegate {
                     self.pruneRecentResolves()
                     let key = self.serviceKey(name: name, type: type, domain: domain)
                     guard !self.inFlightResolveKeys.contains(key), self.recentResolves[key] == nil else {
-                        self.loggingCoordinator.log("⏭️ Skip duplicate resolve for \(name) (\(type))")
+                        self.loggingCoordinator.log("⏭️ Skip duplicate resolve for \(name) (\(type))", level: .debug)
                         continue
                     }
                     self.inFlightResolveKeys.insert(key)
@@ -69,11 +69,11 @@ class BonjourService: NSObject, NetServiceDelegate {
                     service.delegate = self
                     self.resolvingServices.insert(service)
                     service.resolve(withTimeout: 5.0)
-                    self.loggingCoordinator.log("🔍 Found service instance: \(name) (\(type)) - Resolving...")
+                    self.loggingCoordinator.log("🔍 Found service instance: \(name) (\(type)) - Resolving...", level: .debug)
                 case let .removed(name, type, _):
-                    self.loggingCoordinator.log("❌ Service removed: \(name) (\(type))")
+                    self.loggingCoordinator.log("❌ Service removed: \(name) (\(type))", level: .info)
                 case let .error(message):
-                    self.loggingCoordinator.log("⚠️ Browser error: \(message)")
+                    self.loggingCoordinator.log("⚠️ Browser error: \(message)", level: .warn)
                 }
             }
         }
@@ -85,7 +85,7 @@ class BonjourService: NSObject, NetServiceDelegate {
         browser.stop()
         eventsTask?.cancel()
         eventsTask = nil
-        loggingCoordinator.log("🛑 Stopped Bonjour service discovery")
+        loggingCoordinator.log("🛑 Stopped Bonjour service discovery", level: .info)
     }
 
     /// Gets the current status of Bonjour discovery
@@ -175,7 +175,7 @@ class BonjourService: NSObject, NetServiceDelegate {
                 modelHint: model
             )
 
-            loggingCoordinator.log("✅ Resolved service: \(service.name) -> \(hostname):\(port) (\(serviceType))")
+            loggingCoordinator.log("✅ Resolved service: \(service.name) -> \(hostname):\(port) (\(serviceType))", level: .info)
         }
     }
 
@@ -183,7 +183,7 @@ class BonjourService: NSObject, NetServiceDelegate {
         resolvingServices.remove(service)
         inFlightResolveKeys.remove(serviceKey(service))
         let errorCode = errorDict[NetService.errorCode] ?? NSNumber(value: -1)
-        loggingCoordinator.log("⚠️ Failed to resolve service \(service.name): \(errorCode)")
+        loggingCoordinator.log("⚠️ Failed to resolve service \(service.name): \(errorCode)", level: .warn)
     }
     
     // MARK: - Test Hooks
@@ -200,7 +200,7 @@ class BonjourService: NSObject, NetServiceDelegate {
                 ips: Set(ips),
                 services: [serviceInfo]
             )
-            loggingCoordinator.log("🧪 Test simulate resolved: \(name) -> \(host):\(port) (")
+            loggingCoordinator.log("🧪 Test simulate resolved: \(name) -> \(host):\(port) (", level: .debug)
         }
     }
     #endif

@@ -24,7 +24,7 @@ actor VendorLookupService: VendorLookupServiceProtocol {
         let key = mac.replacingOccurrences(of: ":", with: "").prefix(6).uppercased()
         if let cached = cache[key] { return cached }
         // OUILoader is internally thread-safe; synchronous call here is fine
-        let vendor = loader.getVendorSync(for: mac)
+        let vendor = await MainActor.run { loader.getVendorSync(for: mac) }
         cache[key] = vendor
         return vendor
     }
