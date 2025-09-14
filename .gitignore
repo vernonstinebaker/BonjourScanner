@@ -1,3 +1,7 @@
 # Test logs
 ios_tests.log
 macos_tests.log
+
+# Build logs
+ios_build_output.log
+macos_build_output.log
