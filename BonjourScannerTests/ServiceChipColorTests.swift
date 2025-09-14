@@ -3,33 +3,52 @@ import SwiftUI
 @testable import BonjourScanner
 
 final class ServiceChipColorTests: XCTestCase {
+    // Helper to attempt approximate color equality by rendering into RGBA via UIColor / NSColor
+    private func components(_ color: Color) -> (r: CGFloat, g: CGFloat, b: CGFloat, a: CGFloat) {
+        #if os(macOS)
+        let ns = NSColor(color)
+        return (ns.redComponent, ns.greenComponent, ns.blueComponent, ns.alphaComponent)
+        #else
+        let ui = UIColor(color)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return (r,g,b,a)
+        #endif
+    }
+    private func colorsEqual(_ lhs: Color, _ rhs: Color, tol: CGFloat = 0.0001) -> Bool {
+        let lc = components(lhs); let rc = components(rhs)
+        return abs(lc.r-rc.r) < tol && abs(lc.g-rc.g) < tol && abs(lc.b-rc.b) < tol && abs(lc.a-rc.a) < tol
+    }
     func testColorMappingsKnownPrefixes() {
-        let cases: [(String, Color)] = [
-            ("ssh", Color(red: 190/255, green: 80/255, blue: 80/255)),
-            ("https", Color(red: 44/255, green: 97/255, blue: 170/255)),
-            ("http", Color(red: 44/255, green: 97/255, blue: 170/255).opacity(0.85)),
-            ("dns", Color(red: 120/255, green: 80/255, blue: 160/255)),
-            ("dhcp", Color.gray.opacity(0.30)),
-            ("smb", Color(red: 40/255, green: 120/255, blue: 80/255)),
-            ("airplay audio", Color(red: 100/255, green: 149/255, blue: 237/255).opacity(0.75)),
-            ("airplay", Color(red: 100/255, green: 149/255, blue: 237/255)),
-            ("homekit", Color(red: 255/255, green: 149/255, blue: 0/255)),
-            ("printer", Color(red: 75/255, green: 75/255, blue: 130/255)),
-            ("ipp", Color(red: 75/255, green: 75/255, blue: 130/255)),
-            ("mi io cloud", Color.orange),
-            ("chromecast", Color(red: 219/255, green: 68/255, blue: 55/255)),
-            ("spotify", Color(red: 29/255, green: 185/255, blue: 84/255)),
-            (":weird", Color.gray.opacity(0.5))
+        let labels = [
+            "ssh", "https", "http", "dns", "dhcp", "smb",
+            "airplay audio", "airplay", "homekit", "printer", "ipp",
+            "mi io cloud", "chromecast", "spotify", ":weird"
         ]
-        for (label, expected) in cases {
-            let color = serviceChipColor(for: label)
-            _ = expected // Cannot directly compare Color; ensure function call doesn't crash.
-            XCTAssertNotNil(color)
-        }
+        // Collect colors
+        let colors = labels.map { serviceChipColor(for: $0) }
+        XCTAssertEqual(colors.count, labels.count)
+        // Basic sanity: no color is fully transparent
+        for c in colors { XCTAssertNotEqual(c.opacity, 0.0) }
+        // Group pairs that intentionally should share identical base hues
+        let httpColor = serviceChipColor(for: "http")
+        let httpsColor = serviceChipColor(for: "https")
+        // Opacity distinction: https fully opaque, http slightly translucent
+        XCTAssertNotEqual(httpColor.opacity, httpsColor.opacity, "HTTP variant should differ by opacity")
+        let printerColor = serviceChipColor(for: "printer")
+        let ippColor = serviceChipColor(for: "ipp")
+        // Expect identical color reference for printer vs ipp
+        XCTAssertTrue(colorsEqual(printerColor, ippColor), "Printer and IPP should map to same color")
+        // AirPlay variants differ by opacity
+        let airplay = serviceChipColor(for: "airplay")
+        let airplayAudio = serviceChipColor(for: "airplay audio")
+        XCTAssertNotEqual(airplay.opacity, airplayAudio.opacity)
     }
 
     func testFallbackColor() {
-        let color = serviceChipColor(for: "unknown-service")
-        XCTAssertNotNil(color)
+        let fallback = serviceChipColor(for: "unknown-service")
+        // Unknown should not collide with a known strong color like SSH
+        let ssh = serviceChipColor(for: "ssh")
+        XCTAssertFalse(colorsEqual(fallback, ssh))
     }
 }
