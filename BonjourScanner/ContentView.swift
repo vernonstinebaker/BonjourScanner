@@ -5,6 +5,7 @@ struct ContentView: View {
     // Removed DeviceStore as EnvironmentObject; use AppModel.devices snapshot per PLAN
     @State private var selectedDeviceKey: String? = nil
     @State private var isSearchPresented = false
+    @State private var isSettingsPresented = false
 
     @State private var searchText = ""
     @State private var selectedDeviceType: String? = nil
@@ -178,6 +179,7 @@ struct ContentView: View {
             } else { Text("Device not found") }
         }
         .sheet(isPresented: $isSearchPresented) { searchSheet }
+        .sheet(isPresented: $isSettingsPresented) { settingsSheet }
         .onAppear { /* AppModel already drives discovery and snapshots */ }
 
     }
@@ -244,7 +246,12 @@ struct ContentView: View {
                        }
              }
              Spacer()
-             VStack(spacing: 14) {
+              VStack(spacing: 14) {
+                  Button { isSettingsPresented = true } label: {
+                      Image(systemName: "gearshape")
+                          .resizable().scaledToFit().frame(width: 16, height: 16)
+                          .foregroundColor(accentGreen)
+                  }
                  Button { isSearchPresented = true } label: {
                      Image(systemName: "magnifyingglass")
                          .resizable().scaledToFit().frame(width: 16, height: 16)
@@ -346,7 +353,9 @@ struct ContentView: View {
                                       Text(device.hostname).font(.headline)
                                       if let ip = device.bestDisplayIP { Text(ip).font(.caption).foregroundColor(.gray) }
                                       if let type = device.deviceType { Text(type).font(.caption2).foregroundColor(.secondary) }
-                                  }
+
+}
+
                                   Spacer()
                                   if let vendor = device.vendor { Text(vendor).font(.caption).foregroundColor(.secondary) }
                               }
@@ -363,7 +372,37 @@ struct ContentView: View {
             .toolbar { ToolbarItem(placement: .automatic) { Button("Done") { isSearchPresented = false } } }
         }
     }
+
+    private var settingsSheet: some View {
+        NavigationStack {
+            Form {
+                Section(header: Text("Logging")) {
+                    Picker("Log Level", selection: Binding(get: { appModel.logLevel }, set: { appModel.setLogLevel($0) })) {
+                        ForEach(LoggingService.LogLevel.allCases, id: \.self) { level in
+                            Text(levelName(level)).tag(level)
+                        }
+                    }
+                }
+                Section {
+                    Button("Close") { isSettingsPresented = false }
+                }
+            }
+            .navigationTitle("Settings")
+            .toolbar { ToolbarItem(placement: .automatic) { Button("Done") { isSettingsPresented = false } } }
+        }
+    }
+
+    private func levelName(_ level: LoggingService.LogLevel) -> String {
+        switch level {
+        case .trace: return "Trace"
+        case .debug: return "Debug"
+        case .info: return "Info"
+        case .warn: return "Warn"
+        case .error: return "Error"
+        }
+    }
 }
+
 
 // MARK: - Device Card
 fileprivate struct DeviceCardView: View {

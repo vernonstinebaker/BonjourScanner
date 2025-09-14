@@ -4,10 +4,12 @@ import Combine
 /// AppModel directly coordinates services and publishes state for SwiftUI
 @MainActor
 class AppModel: ObservableObject {
+    private let logLevelDefaultsKey = "logLevelThreshold"
     // Published state
     @Published var devices: [String: Device] = [:]
     @Published var debugLog: [String] = []
     @Published var isPaused: Bool = false
+    @Published var logLevel: LoggingService.LogLevel = .info
 
     // Core components
     let logger: LoggingService.Logger
@@ -23,7 +25,14 @@ class AppModel: ObservableObject {
 
     init(loadFromICloud: Bool = true, arpService: ARPService? = nil) {
         // Logging
-        self.logger = LoggingService.Logger(maxSize: 400)
+        if let stored = UserDefaults.standard.value(forKey: logLevelDefaultsKey) as? Int,
+           let storedLevel = LoggingService.LogLevel(rawValue: stored) {
+            self.logger = LoggingService.Logger(maxSize: 400, threshold: storedLevel)
+            self.logLevel = storedLevel
+        } else {
+            self.logger = LoggingService.Logger(maxSize: 400)
+            self.logLevel = .info
+        }
         self.loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
 
         // Services
@@ -98,6 +107,13 @@ class AppModel: ObservableObject {
     // MARK: - UI helpers
 
     func togglePauseResume() { isPaused ? resume() : pause() }
+
+    func setLogLevel(_ level: LoggingService.LogLevel) {
+        logLevel = level
+        loggingCoordinator.setThreshold(level)
+        UserDefaults.standard.set(level.rawValue, forKey: logLevelDefaultsKey)
+        loggingCoordinator.log("🔧 Log level set to \(level)", level: .info)
+    }
 
     func saveOfflineData() {
         let currentDevices = deviceStore.devices
