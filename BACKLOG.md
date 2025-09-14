@@ -28,7 +28,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-3  | AsyncSequence Device Deltas                     | P1 | done        |       | 2025-09-14  | Repository emits CRUD; store injects classificationUpdated; tests added |
 | BJS-5  | Classification dedupe coordinator               | P1 | done        |       | 2025-09-14  | Implemented debounce (50ms), tests added; vendor + ARP main blocking reduced |
 | BJS-6  | Async vendor lookup pipeline                    | P2 | done        |       | 2025-09-14  | VendorLookupService actor + async enrichment tests |
-| BJS-7  | Log level system                                | P1 | in_progress |       | 2025-09-14  | Implementing LogLevel enum + filtering tests |
+| BJS-7  | Log level system                                | P1 | done        |       | 2025-09-14  | Filtering + persistence tests added |
 | BJS-8  | ARP log batching                                | P2 | pending     |       | -           | After BJS-7 |
 | BJS-9  | Metrics overlay (basic)                         | P2 | pending     |       | -           | After BJS-7 |
 | BJS-10 | IP heuristics centralization                    | P1 | pending     |       | -           | Before BJS-18 |

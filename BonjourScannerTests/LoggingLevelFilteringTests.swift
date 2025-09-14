@@ -36,4 +36,22 @@ struct LoggingLevelFilteringTests {
         let logs = await logger.getLogs()
         #expect(logs.contains { $0.contains("Later debug visible") })
     }
+
+    @Test @MainActor func testPersistenceRoundTrip() async throws {
+        UserDefaults.standard.removeObject(forKey: "logLevelThreshold")
+        let model1 = AppModel(loadFromICloud: false)
+        #expect(model1.logLevel == .info)
+        model1.setLogLevel(.debug)
+        try await Task.sleep(nanoseconds: 120_000_000)
+        let model2 = AppModel(loadFromICloud: false)
+        #expect(model2.logLevel == .debug)
+        model2.loggingCoordinator.log("Debug should appear", level: .debug)
+        model2.loggingCoordinator.log("Trace should be filtered", level: .trace)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        let logs = await model2.logger.getLogs()
+        #expect(logs.contains { $0.contains("Debug should appear") })
+        #expect(!logs.contains { $0.contains("Trace should be filtered") })
+        model1.__test_shutdown()
+        model2.__test_shutdown()
+    }
 }
