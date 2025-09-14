@@ -153,7 +153,7 @@ class BonjourService: NSObject, NetServiceDelegate {
 
         // Determine the best device key - prioritize consistency
         let deviceKey: String
-        if let bestIP = selectBestNetworkIP(from: Set(ipv4Addresses + ipv6Addresses)) {
+        if let bestIP = IPHeuristics.bestDisplayIP(Set(ipv4Addresses + ipv6Addresses)) {
             // Use IP as key for consistency - this prevents hostname changes from creating duplicates
             deviceKey = bestIP
         } else if hostname != "Unknown" {
@@ -210,28 +210,5 @@ class BonjourService: NSObject, NetServiceDelegate {
     func __test_getInFlightCount() -> Int { inFlightResolveKeys.count }
     #endif
 
-    /// Selects the best network IP for device identification
-    private func selectBestNetworkIP(from ips: Set<String>) -> String? {
-        let ipv4Addresses = ips.filter { !$0.contains(":") }
-
-        // Prioritize private network IPs over localhost/link-local
-        let prioritizedIPs = ipv4Addresses.map { ip -> (ip: String, priority: Int) in
-            if ip.hasPrefix("127.") {
-                return (ip, 0) // localhost - lowest priority
-            } else if ip.hasPrefix("169.254.") {
-                return (ip, 1) // link-local - low priority
-            } else if ip.hasPrefix("192.168.") || ip.hasPrefix("10.") ||
-                      (ip.hasPrefix("172.") && {
-                          let components = ip.split(separator: ".")
-                          guard components.count >= 2, let secondOctet = Int(components[1]) else { return false }
-                          return secondOctet >= 16 && secondOctet <= 31
-                      }()) {
-                return (ip, 3) // private network - highest priority
-            } else {
-                return (ip, 2) // other IPs - medium priority
-            }
-        }
-
-        return prioritizedIPs.sorted { $0.priority > $1.priority }.first?.ip
-    }
+    // (BJS-10) selectBestNetworkIP replaced by centralized IPHeuristics.bestDisplayIP
 }

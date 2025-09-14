@@ -31,7 +31,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-7  | Log level system                                | P1 | done        |       | 2025-09-14  | Filtering + persistence tests added |
 | BJS-8  | ARP log batching                                | P2 | pending     |       | -           | After BJS-7 |
 | BJS-9  | Metrics overlay (basic)                         | P2 | pending     |       | -           | After BJS-7 |
-| BJS-10 | IP heuristics centralization                    | P1 | pending     |       | -           | Before BJS-18 |
+| BJS-10 | IP heuristics centralization                    | P1 | in_progress |       | 2025-09-14  | Before BJS-18 |
 | BJS-11 | Service label compiler                          | P2 | pending     |       | -           |         |
 | BJS-12 | BonjourService resolve path tests               | P1 | pending     |       | -           |         |
 | BJS-13 | Subnet scan cancellation test                   | P1 | done        |       | 2025-09-14  | Integration test active under ENABLE_EXTENDED_TESTS (BJS-13) |

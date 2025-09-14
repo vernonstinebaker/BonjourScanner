@@ -20,11 +20,14 @@ protocol DeviceClassificationServiceProtocol: DeviceClassifierProtocol, DeviceCl
 
 // MARK: - Dedupe Coordinator
 /// Debounces classification requests per device key to prevent redundant bursts.
+/// Implementation switched from Task.sleep-based debounce to DispatchWorkItem
+/// to avoid intermittent cancellation under heavy structured-concurrency test
+/// loads (fixes flaky ClassificationDedupeTests on macOS).
 @MainActor
 final class ClassificationDedupeCoordinator {
     private let classificationService: DeviceClassificationService
     private let debounceInterval: TimeInterval
-    private var scheduled: [String: Task<Void, Never>] = [:]
+    private var workItems: [String: DispatchWorkItem] = [:]
 
     init(classificationService: DeviceClassificationService, debounceInterval: TimeInterval = 0.05) {
         self.classificationService = classificationService
@@ -32,17 +35,20 @@ final class ClassificationDedupeCoordinator {
     }
 
     func enqueue(key: String) {
-        // Cancel any in-flight classification for this key (reset debounce window)
-        scheduled[key]?.cancel()
-        scheduled[key] = Task { [weak self] in
-            guard let self = self else { return }
-            do {
-                try await Task.sleep(nanoseconds: UInt64(debounceInterval * 1_000_000_000))
-                try await self.classificationService.applyClassification(for: key)
-            } catch {
-                // Swallow cancellation / errors; logging handled in service
+        if let existing = workItems[key] { existing.cancel() }
+        let item = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                do {
+                    try await self.classificationService.applyClassification(for: key)
+                } catch {
+                    // Intentionally ignore errors; classification is best-effort
+                }
             }
         }
+        workItems[key] = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + debounceInterval, execute: item)
     }
 }
 
