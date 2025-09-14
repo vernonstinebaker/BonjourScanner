@@ -27,7 +27,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-4  | DeviceMutation + View Store foundation          | P0 | done        |       | 2025-09-14  | Unified async mutation stream (no Combine bridge); incremental store complete |
 | BJS-3  | AsyncSequence Device Deltas                     | P1 | done        |       | 2025-09-14  | Repository emits CRUD; store injects classificationUpdated; tests added |
 | BJS-5  | Classification dedupe coordinator               | P1 | done        |       | 2025-09-14  | Implemented debounce (50ms), tests added; vendor + ARP main blocking reduced |
-| BJS-6  | Async vendor lookup pipeline                    | P2 | pending     |       | -           |         |
+| BJS-6  | Async vendor lookup pipeline                    | P2 | done        |       | 2025-09-14  | VendorLookupService actor + async enrichment tests |
 | BJS-7  | Log level system                                | P1 | pending     |       | -           | Before metrics/log batching |
 | BJS-8  | ARP log batching                                | P2 | pending     |       | -           | After BJS-7 |
 | BJS-9  | Metrics overlay (basic)                         | P2 | pending     |       | -           | After BJS-7 |

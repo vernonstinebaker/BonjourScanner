@@ -25,8 +25,11 @@ class DeviceStore: ObservableObject {
     // Removed Combine bridging; using direct continuation
     private var repositoryMutationTask: Task<Void, Never>? = nil
 
-    init(loggingCoordinator: LoggingCoordinator, classificationService: DeviceClassificationService, loadFromICloud: Bool = true) {
+    private let vendorLookup: VendorLookupServiceProtocol
+
+    init(loggingCoordinator: LoggingCoordinator, classificationService: DeviceClassificationService, vendorLookup: VendorLookupServiceProtocol = VendorLookupService(), loadFromICloud: Bool = true) {
         self.loggingCoordinator = loggingCoordinator
+        self.vendorLookup = vendorLookup
         self.classificationService = classificationService
         self.classificationCoordinator = ClassificationDedupeCoordinator(classificationService: classificationService)
 
@@ -168,23 +171,21 @@ class DeviceStore: ObservableObject {
         }
     }
 
-    /// Updates device with vendor information (async, off-main)
+    /// Updates device with vendor information using injected vendor lookup service
     private func updateDeviceWithVendorInfo(key: String, mac: String) {
-        Task.detached(priority: .utility) { [weak self] in
+        Task(priority: .utility) { [weak self] in
             guard let self else { return }
-            // Snapshot device to avoid racing while doing lookup
-            let (deviceSnapshot, vendor): (Device?, String?) = await MainActor.run {
-                guard let current = self.devices[key], current.vendor == nil else { return (nil, nil) }
-                let loader = OUILoader()
-                let found = loader.getVendorSync(for: mac)
-                return (current, found)
-            }
-            guard let deviceSnapshot, let vendor else { return }
-            var updated = deviceSnapshot
-            updated.vendor = vendor
-            await MainActor.run { [updated] in
-                self.updateDevice(key: key, device: updated)
-                self.loggingCoordinator.log("🏢 Updated \(key) with vendor: \(vendor)")
+            // Capture current device (must read on MainActor)
+            let deviceSnapshot = await MainActor.run { self.devices[key] }
+            guard let current = deviceSnapshot, current.vendor == nil, let macValue = current.mac ?? mac as String? else { return }
+            let vendor = await vendorLookup.lookup(mac: macValue)
+            guard let foundVendor = vendor else { return }
+            await MainActor.run { [foundVendor] in
+                // Re-check still unset before applying to avoid stomping updates
+                guard var latest = self.devices[key], latest.vendor == nil else { return }
+                latest.vendor = foundVendor
+                self.updateDevice(key: key, device: latest)
+                self.loggingCoordinator.log("🏢 Updated \(key) with vendor: \(foundVendor)")
             }
         }
     }

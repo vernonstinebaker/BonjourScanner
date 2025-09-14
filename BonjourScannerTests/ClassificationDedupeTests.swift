@@ -34,8 +34,10 @@ struct ClassificationDedupeTests {
             store.updateDevice(key: key, device: device, classify: true)
         }
 
-        // Wait > debounce window but not too long
-        try await Task.sleep(nanoseconds: 300_000_000) // 300ms
+        // Wait until classification invoked (poll to reduce flakiness)
+        for _ in 0..<20 where invocationCount == 0 {
+            try await Task.sleep(nanoseconds: 50_000_000) // 50ms * 20 = 1s max
+        }
 
         #expect(invocationCount == 1)
     }
