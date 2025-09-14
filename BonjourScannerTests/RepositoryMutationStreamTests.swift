@@ -14,9 +14,10 @@ final class RepositoryMutationStreamTests: XCTestCase {
         let base = Device(hostname: deviceKey, ips: ["192.168.1.10"], services: [], mac: nil, vendor: nil, deviceType: nil, modelHint: nil, firstSeen: Date(), lastSeen: Date(), discoveryMethod: .bonjour)
 
         var collected: [DeviceMutation] = []
-        let collectTask = Task {
+        let collectTask = Task { @MainActor in
             var iterator = store.mutationStream.makeAsyncIterator()
-            while let next = await iterator.next(), collected.count < 4 {
+            while collected.count < 4 {
+                guard let next = await iterator.next() else { break }
                 collected.append(next)
             }
         }
@@ -32,9 +33,14 @@ final class RepositoryMutationStreamTests: XCTestCase {
         // Clear
         store.clear()
 
-        _ = await collectTask.value
+        // Add timeout safeguard to avoid hanging the test runner
+        let start = Date()
+        while collected.count < 4 && Date().timeIntervalSince(start) < 1.0 {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        collectTask.cancel()
 
-        XCTAssertEqual(collected.count, 4)
+        XCTAssertEqual(collected.count, 4, "Expected 4 mutations (create, update, remove, clear); got \(collected.count)")
         if collected.count == 4 {
             if case .create(let key, _) = collected[0] { XCTAssertEqual(key, deviceKey) } else { XCTFail("Expected create first") }
             if case .update(let key, let dev) = collected[1] { XCTAssertEqual(key, deviceKey); XCTAssertEqual(dev.mac, "AA:BB:CC:DD:EE:FF") } else { XCTFail("Expected update second") }

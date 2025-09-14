@@ -34,7 +34,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-10 | IP heuristics centralization                    | P1 | pending     |       | -           | Before BJS-18 |
 | BJS-11 | Service label compiler                          | P2 | pending     |       | -           |         |
 | BJS-12 | BonjourService resolve path tests               | P1 | pending     |       | -           |         |
-| BJS-13 | Subnet scan cancellation test                   | P1 | in_progress |       | 2025-09-13  | Test scaffold added (currently disabled behind SUBNET_CANCEL_TEST_ENABLED) |
+| BJS-13 | Subnet scan cancellation test                   | P1 | done        |       | 2025-09-14  | Integration test active under ENABLE_EXTENDED_TESTS (BJS-13) |
 | BJS-14 | Offline merge integrity tests                   | P2 | pending     |       | -           |         |
 | BJS-15 | Performance baseline tests                      | P2 | pending     |       | -           |         |
 | BJS-16 | ContentView modularization                      | P2 | pending     |       | -           |         |

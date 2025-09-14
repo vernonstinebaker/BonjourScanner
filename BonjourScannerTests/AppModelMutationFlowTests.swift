@@ -28,5 +28,6 @@ struct AppModelMutationFlowTests {
         try await waitUntil(timeout: 2.0) { model.devices[key] != nil }
         #expect(model.devices[key] != nil)
 
+        model.__test_shutdown()
     }
 }
