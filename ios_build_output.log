@@ -1,0 +1,633 @@
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -project BonjourScanner.xcodeproj -scheme BonjourScanner -sdk iphonesimulator -destination "platform=iOS Simulator,name=iPhone 16" -configuration Debug test
+
+Build settings from command line:
+    SDKROOT = iphonesimulator26.0
+
+ComputePackagePrebuildTargetDependencyGraph
+
+Prepare packages
+
+CreateBuildRequest
+
+SendProjectDescription
+
+CreateBuildOperation
+
+ComputeTargetDependencyGraph
+note: Building targets in dependency order
+note: Target dependency graph (2 targets)
+    Target 'BonjourScannerTests' in project 'BonjourScanner'
+        ➜ Explicit dependency on target 'BonjourScanner' in project 'BonjourScanner'
+    Target 'BonjourScanner' in project 'BonjourScanner' (no dependencies)
+
+GatherProvisioningInputs
+
+CreateBuildDescription
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -v -E -dM -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk -x c -c /dev/null
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc --version
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/usr/bin/actool --print-asset-tag-combinations --output-format xml1 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner/Assets.xcassets
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -version_details
+
+ExecuteExternalTool /Applications/Xcode.app/Contents/Developer/usr/bin/actool --version --output-format xml1
+
+Build description signature: 7e0ddca78a5b2a287c1c370fce1f6dc7
+Build description path: /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/XCBuildData/7e0ddca78a5b2a287c1c370fce1f6dc7.xcbuilddata
+ClangStatCache /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk /Users/vds/Library/Developer/Xcode/DerivedData/SDKStatCaches.noindex/iphonesimulator26.0-23A337-26257891a6c027eb51374368541b8346.sdkstatcache
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner.xcodeproj
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk -o /Users/vds/Library/Developer/Xcode/DerivedData/SDKStatCaches.noindex/iphonesimulator26.0-23A337-26257891a6c027eb51374368541b8346.sdkstatcache
+
+WriteAuxiliaryFile /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.LinkFileList (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    write-file /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.LinkFileList
+
+WriteAuxiliaryFile /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner-OutputFileMap.json (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    write-file /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner-OutputFileMap.json
+
+WriteAuxiliaryFile /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.SwiftConstValuesFileList (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    write-file /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.SwiftConstValuesFileList
+
+WriteAuxiliaryFile /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.SwiftFileList (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    write-file /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.SwiftFileList
+
+ProcessInfoPlistFile /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/Info.plist /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/empty-BonjourScanner.plist (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-infoPlistUtility /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/empty-BonjourScanner.plist -producttype com.apple.product-type.application -genpkginfo /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PkgInfo -expandbuildsettings -format binary -platform iphonesimulator -additionalcontentfile /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/assetcatalog_generated_info.plist -o /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/Info.plist
+
+SwiftDriver BonjourScanner normal arm64 com.apple.xcode.tools.swift.compiler (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-SwiftDriver -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name BonjourScanner -Onone -enforce-exclusivity\=checked @/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.SwiftFileList -DDEBUG -default-isolation\=MainActor -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk -target arm64-apple-ios26.0-simulator -g -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 6 -I /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -F /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -emit-localized-strings -emit-localized-strings-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64 -c -j14 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/SDKStatCaches.noindex/iphonesimulator26.0-23A337-26257891a6c027eb51374368541b8346.sdkstatcache -output-file-map /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -sdk-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner_const_extract_protocols.json -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-generated-files.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-own-target-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-all-target-headers.hmap -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-project-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/DerivedSources-normal/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/DerivedSources/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner-Swift.h -working-directory /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner -experimental-emit-module-separately -disable-cmo
+
+SwiftCompile normal arm64 Compiling\ ContentView.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner/ContentView.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner/ContentView.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ BonjourScannerApp.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner/BonjourScannerApp.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner/BonjourScannerApp.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ AppModel.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner/AppModel.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner/AppModel.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ BonjourScanner (in target 'BonjourScanner' from project 'BonjourScanner')
+
+EmitSwiftModule normal arm64 (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ SettingsView.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner/SettingsView.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner/SettingsView.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftDriverJobDiscovery normal arm64 Compiling SettingsView.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling BonjourScannerApp.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 Compiling\ ICloudKeyValueStore.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner/ICloudKeyValueStore.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScanner/ICloudKeyValueStore.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for BonjourScanner (in target 'BonjourScanner' from project 'BonjourScanner')
+
+SwiftDriver\ Compilation\ Requirements BonjourScanner normal arm64 com.apple.xcode.tools.swift.compiler (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name BonjourScanner -Onone -enforce-exclusivity\=checked @/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.SwiftFileList -DDEBUG -default-isolation\=MainActor -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk -target arm64-apple-ios26.0-simulator -g -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 6 -I /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -F /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -emit-localized-strings -emit-localized-strings-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64 -c -j14 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/SDKStatCaches.noindex/iphonesimulator26.0-23A337-26257891a6c027eb51374368541b8346.sdkstatcache -output-file-map /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -sdk-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner_const_extract_protocols.json -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-generated-files.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-own-target-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-all-target-headers.hmap -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-project-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/DerivedSources-normal/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/DerivedSources/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner-Swift.h -working-directory /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner -experimental-emit-module-separately -disable-cmo
+
+Copy /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.swiftmodule (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.swiftmodule /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.swiftmodule/arm64-apple-ios-simulator.swiftmodule
+
+Copy /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.abi.json (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.abi.json /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+Copy /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.swiftsourceinfo (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.swiftsourceinfo /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
+
+SwiftDriver BonjourScannerTests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-SwiftDriver -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name BonjourScannerTests -Onone -enforce-exclusivity\=checked @/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.SwiftFileList -DDEBUG -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-upcoming-feature DisableOutwardActorInference -enable-upcoming-feature InferSendableFromCaptures -enable-upcoming-feature GlobalActorIsolatedTypesUsability -enable-upcoming-feature MemberImportVisibility -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk -target arm64-apple-ios26.0-simulator -g -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk/Developer/Library/Frameworks -c -j14 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/SDKStatCaches.noindex/iphonesimulator26.0-23A337-26257891a6c027eb51374368541b8346.sdkstatcache -output-file-map /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -sdk-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-generated-files.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-own-target-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-project-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/DerivedSources-normal/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/DerivedSources/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests-Swift.h -working-directory /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner -experimental-emit-module-separately -disable-cmo
+
+SwiftDriverJobDiscovery normal arm64 Compiling ICloudKeyValueStore.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling AppModel.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ BonjourScannerTests (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+EmitSwiftModule normal arm64 (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ AppModelMutationFlowTests.swift,\ ARPServiceAsyncTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/AppModelMutationFlowTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/ARPServiceAsyncTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/AppModelMutationFlowTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/ARPServiceAsyncTests.swift:20:21: warning: '#expect(_:_:)' will always fail here; use 'Bool(false)' to silence this warning (from macro 'expect')
+            #expect(false) // should not reach
+                    ^~~~~
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/ARPServiceAsyncTests.swift:24:21: warning: '#expect(_:_:)' will always fail here; use 'Bool(false)' to silence this warning (from macro 'expect')
+            #expect(false)
+                    ^~~~~
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/ARPServiceAsyncTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/ARPServiceAsyncTests.swift:20:21: warning: '#expect(_:_:)' will always fail here; use 'Bool(false)' to silence this warning (from macro 'expect')
+            #expect(false) // should not reach
+                    ^~~~~
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/ARPServiceAsyncTests.swift:24:21: warning: '#expect(_:_:)' will always fail here; use 'Bool(false)' to silence this warning (from macro 'expect')
+            #expect(false)
+                    ^~~~~
+
+SwiftCompile normal arm64 Compiling\ DeviceMutationFlowTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationFlowTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationFlowTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationFlowTests.swift:42:13: warning: no 'async' operations occur within 'await' expression
+        try await store.getDevice(key: key).map { _ in } // sanity access
+            ^
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationFlowTests.swift:42:9: warning: no calls to throwing functions occur within 'try' expression
+        try await store.getDevice(key: key).map { _ in } // sanity access
+        ^
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationFlowTests.swift:43:13: warning: no 'async' operations occur within 'await' expression
+        try await store.getDevice(key: key).map { _ in } // no-op
+            ^
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationFlowTests.swift:43:9: warning: no calls to throwing functions occur within 'try' expression
+        try await store.getDevice(key: key).map { _ in } // no-op
+        ^
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationFlowTests.swift:44:13: warning: no 'async' operations occur within 'await' expression
+        try await store.getDevice(key: key).map { _ in } // extra reads (simulate activity)
+            ^
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationFlowTests.swift:44:9: warning: no calls to throwing functions occur within 'try' expression
+        try await store.getDevice(key: key).map { _ in } // extra reads (simulate activity)
+        ^
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationFlowTests.swift:45:13: warning: no 'async' operations occur within 'await' expression
+        try await store.getDevice(key: key).map { _ in }
+            ^
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationFlowTests.swift:45:9: warning: no calls to throwing functions occur within 'try' expression
+        try await store.getDevice(key: key).map { _ in }
+        ^
+
+SwiftCompile normal arm64 Compiling\ ClassificationDedupeTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/ClassificationDedupeTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/ClassificationDedupeTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/ClassificationDedupeTests.swift:21:21: warning: '#expect(_:_:)' will always fail here; use 'Bool(false)' to silence this warning (from macro 'expect')
+            #expect(false)
+                    ^~~~~
+
+SwiftCompile normal arm64 Compiling\ DeviceMutationInterleavingTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationInterleavingTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceMutationInterleavingTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ BonjourServiceDedupTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/BonjourServiceDedupTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/BonjourServiceDedupTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ DeviceClassificationServiceTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceClassificationServiceTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/DeviceClassificationServiceTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ MutationStreamRegressionTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/MutationStreamRegressionTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/MutationStreamRegressionTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+/Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/MutationStreamRegressionTests.swift:38:21: warning: '#expect(_:_:)' will always fail here; use 'Bool(false)' to silence this warning (from macro 'expect')
+            #expect(false) // expected create
+                    ^~~~~
+
+SwiftCompile normal arm64 Compiling\ VendorLookupAsyncTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/VendorLookupAsyncTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/VendorLookupAsyncTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ SnapshotStoreTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/SnapshotStoreTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/SnapshotStoreTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ BonjourServiceHappyPathTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/BonjourServiceHappyPathTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/BonjourServiceHappyPathTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ LoggingLevelFilteringTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/LoggingLevelFilteringTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/LoggingLevelFilteringTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ RepositoryMutationStreamTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/RepositoryMutationStreamTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/RepositoryMutationStreamTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 Compiling\ BonjourBrowserTests.swift,\ BonjourScannerTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/BonjourBrowserTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/BonjourScannerTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/BonjourBrowserTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/BonjourScannerTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftDriverJobDiscovery normal arm64 Compiling DeviceClassificationServiceTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 Compiling\ ClassificationMutationEmissionTests.swift /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/ClassificationMutationEmissionTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftCompile normal arm64 /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner/BonjourScannerTests/ClassificationMutationEmissionTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+
+SwiftDriverJobDiscovery normal arm64 Compiling BonjourServiceHappyPathTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling BonjourServiceDedupTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling ClassificationDedupeTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling LoggingLevelFilteringTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling MutationStreamRegressionTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling DeviceMutationInterleavingTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling RepositoryMutationStreamTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling AppModelMutationFlowTests.swift, ARPServiceAsyncTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling SnapshotStoreTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling VendorLookupAsyncTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Emitting module for BonjourScannerTests (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriver\ Compilation\ Requirements BonjourScannerTests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-Swift-Compilation-Requirements -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name BonjourScannerTests -Onone -enforce-exclusivity\=checked @/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.SwiftFileList -DDEBUG -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-upcoming-feature DisableOutwardActorInference -enable-upcoming-feature InferSendableFromCaptures -enable-upcoming-feature GlobalActorIsolatedTypesUsability -enable-upcoming-feature MemberImportVisibility -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk -target arm64-apple-ios26.0-simulator -g -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk/Developer/Library/Frameworks -c -j14 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/SDKStatCaches.noindex/iphonesimulator26.0-23A337-26257891a6c027eb51374368541b8346.sdkstatcache -output-file-map /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -sdk-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-generated-files.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-own-target-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-project-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/DerivedSources-normal/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/DerivedSources/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests-Swift.h -working-directory /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner -experimental-emit-module-separately -disable-cmo
+
+Copy /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScannerTests.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.abi.json (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.abi.json /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScannerTests.swiftmodule/arm64-apple-ios-simulator.abi.json
+
+SwiftDriverJobDiscovery normal arm64 Compiling ClassificationMutationEmissionTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling DeviceMutationFlowTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriverJobDiscovery normal arm64 Compiling ContentView.swift (in target 'BonjourScanner' from project 'BonjourScanner')
+
+SwiftDriver\ Compilation BonjourScanner normal arm64 com.apple.xcode.tools.swift.compiler (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-Swift-Compilation -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name BonjourScanner -Onone -enforce-exclusivity\=checked @/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.SwiftFileList -DDEBUG -default-isolation\=MainActor -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk -target arm64-apple-ios26.0-simulator -g -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 6 -I /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -F /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -emit-localized-strings -emit-localized-strings-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64 -c -j14 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/SDKStatCaches.noindex/iphonesimulator26.0-23A337-26257891a6c027eb51374368541b8346.sdkstatcache -output-file-map /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -sdk-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner_const_extract_protocols.json -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-generated-files.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-own-target-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-all-target-headers.hmap -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-project-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/DerivedSources-normal/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/DerivedSources/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner-Swift.h -working-directory /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner -experimental-emit-module-separately -disable-cmo
+
+Ld /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner.debug.dylib normal (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios26.0-simulator -dynamiclib -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk -O0 -L/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -F/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -filelist /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.LinkFileList -install_name @rpath/BonjourScanner.debug.dylib -Xlinker -rpath -Xlinker @executable_path/Frameworks -dead_strip -Xlinker -object_path_lto -Xlinker /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.swiftmodule @/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner-linker-args.resp -Xlinker -alias -Xlinker _main -Xlinker ___debug_main_executable_dylib_entry_point -Xlinker -no_adhoc_codesign -o /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner.debug.dylib
+
+SwiftDriverJobDiscovery normal arm64 Compiling BonjourBrowserTests.swift, BonjourScannerTests.swift (in target 'BonjourScannerTests' from project 'BonjourScanner')
+
+SwiftDriver\ Compilation BonjourScannerTests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-Swift-Compilation -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name BonjourScannerTests -Onone -enforce-exclusivity\=checked @/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.SwiftFileList -DDEBUG -plugin-path /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-upcoming-feature DisableOutwardActorInference -enable-upcoming-feature InferSendableFromCaptures -enable-upcoming-feature GlobalActorIsolatedTypesUsability -enable-upcoming-feature MemberImportVisibility -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk -target arm64-apple-ios26.0-simulator -g -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -index-store-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Index.noindex/DataStore -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk/Developer/Library/Frameworks -c -j14 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/SDKStatCaches.noindex/iphonesimulator26.0-23A337-26257891a6c027eb51374368541b8346.sdkstatcache -output-file-map /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -sdk-module-cache-path /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/vds/Library/Developer/Xcode/DerivedData/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-generated-files.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-own-target-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests-project-headers.hmap -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/DerivedSources-normal/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/DerivedSources/arm64 -Xcc -I/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests-Swift.h -working-directory /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner -experimental-emit-module-separately -disable-cmo
+
+ConstructStubExecutorLinkFileList /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-ExecutorLinkFileList-normal-arm64.txt (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    construct-stub-executor-link-file-list /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner.debug.dylib /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor_no_swift_entry_point.a /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libPreviewsJITStubExecutor.a --output /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-ExecutorLinkFileList-normal-arm64.txt
+note: Using stub executor library with Swift entry point. (in target 'BonjourScanner' from project 'BonjourScanner')
+
+Ld /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner normal (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios26.0-simulator -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk -O0 -L/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -F/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -Xlinker -rpath -Xlinker @executable_path -Xlinker -rpath -Xlinker @executable_path/Frameworks -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-DebugDylibPath-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-DebugDylibInstallName-normal-arm64.txt -Xlinker -filelist -Xlinker /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner-ExecutorLinkFileList-normal-arm64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner.app-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner.app-Simulated.xcent.der /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner.debug.dylib -Xlinker -no_adhoc_codesign -o /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner
+
+CopySwiftLibs /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner.debug.dylib --scan-folder /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/Frameworks --scan-folder /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns --scan-folder /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/SystemExtensions --scan-folder /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/Extensions --platform iphonesimulator --toolchain /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+
+ExtractAppIntentsMetadata (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --module-name BonjourScanner --sdk-root /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk --xcode-version 17A321 --platform-family iOS --deployment-target 26.0 --bundle-identifier plus.agility.BonjourScanner --output /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app --target-triple arm64-apple-ios26.0-simulator --binary-file /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner --dependency-file /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner_dependency_info.dat --stringsdata-file /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.SwiftFileList --metadata-file-list /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner.DependencyMetadataFileList --static-metadata-file-list /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner.DependencyStaticMetadataFileList --swift-const-vals-list /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/Objects-normal/arm64/BonjourScanner.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2025-09-14 14:28:02.683 appintentsmetadataprocessor[51738:7277333] Starting appintentsmetadataprocessor export
+2025-09-14 14:28:02.684 appintentsmetadataprocessor[51738:7277333] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+ProcessInfoPlistFile /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest/Info.plist /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/empty-BonjourScannerTests.plist (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-infoPlistUtility /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/empty-BonjourScannerTests.plist -producttype com.apple.product-type.bundle.unit-test -expandbuildsettings -format binary -platform iphonesimulator -o /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest/Info.plist
+
+Ld /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest/BonjourScannerTests normal (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-ios26.0-simulator -bundle -isysroot /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk -O0 -L/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -L/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -L/Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/EagerLinkingTBDs/Debug-iphonesimulator -F/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator -iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -iframework /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk/Developer/Library/Frameworks -filelist /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.LinkFileList -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -rpath -Xlinker @executable_path/Frameworks -dead_strip -bundle_loader /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner -Xlinker -object_path_lto -Xlinker /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests_lto.o -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -Xlinker -dependency_info -Xlinker /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/iphonesimulator -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.swiftmodule @/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests-linker-args.resp -Xlinker -needed_framework -Xlinker XCTest -framework XCTest -Xlinker -needed-lXCTestSwiftSupport -lXCTestSwiftSupport /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner.debug.dylib -Xlinker -no_adhoc_codesign -o /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest/BonjourScannerTests
+
+CopySwiftLibs /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-swiftStdLibTool --copy --verbose --sign - --scan-executable /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest/BonjourScannerTests --scan-folder /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest/Frameworks --scan-folder /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest/PlugIns --scan-folder /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest/SystemExtensions --scan-folder /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest/Extensions --platform iphonesimulator --toolchain /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest/Frameworks --strip-bitcode --scan-executable /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib/libXCTestSwiftSupport.dylib --strip-bitcode-tool /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
+
+ExtractAppIntentsMetadata (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --module-name BonjourScannerTests --sdk-root /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.0.sdk --xcode-version 17A321 --platform-family iOS --deployment-target 26.0 --bundle-identifier plus.agility.BonjourScannerTests --output /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest --target-triple arm64-apple-ios26.0-simulator --binary-file /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest/BonjourScannerTests --dependency-file /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests_dependency_info.dat --stringsdata-file /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.SwiftFileList --metadata-file-list /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests.DependencyMetadataFileList --static-metadata-file-list /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/BonjourScannerTests.DependencyStaticMetadataFileList --swift-const-vals-list /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScannerTests.build/Objects-normal/arm64/BonjourScannerTests.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
+2025-09-14 14:28:02.876 appintentsmetadataprocessor[51741:7277357] Starting appintentsmetadataprocessor export
+2025-09-14 14:28:02.877 appintentsmetadataprocessor[51741:7277357] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+
+CodeSign /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest (in target 'BonjourScannerTests' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/PlugIns/BonjourScannerTests.xctest
+
+CodeSign /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner.debug.dylib (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/BonjourScanner.debug.dylib
+
+CodeSign /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/__preview.dylib (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/__preview.dylib
+/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app/__preview.dylib: replacing existing signature
+
+CodeSign /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --entitlements /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Intermediates.noindex/BonjourScanner.build/Debug-iphonesimulator/BonjourScanner.build/BonjourScanner.app.xcent --timestamp\=none --generate-entitlement-der /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app
+
+Validate /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app (in target 'BonjourScanner' from project 'BonjourScanner')
+    cd /Volumes/X9Pro/Local/Programming/Swift/BonjourScanner
+    builtin-validationUtility /Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Build/Products/Debug-iphonesimulator/BonjourScanner.app -shallow-bundle -infoplist-subpath Info.plist
+
+2025-09-14 14:28:05.286394+0800 BonjourScanner[51763:7277775] [Connection] Error synchronizing with cloud for store <(KM3W5N4WXF.plus.agility.BonjourScanner)>: Error Domain=SyncedDefaults Code=8888 "No account" UserInfo={NSLocalizedDescription=No account}
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831284.960] 📥 DeviceStore: Loading devices from iCloud KV store
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831284.969] 📥 DeviceStore: No devices found in iCloud (first run or empty)
+Test Suite 'All tests' started at 2025-09-14 14:28:05.519.
+Test Suite 'BonjourScannerTests.xctest' started at 2025-09-14 14:28:05.519.
+Test Suite 'ClassificationMutationEmissionTests' started at 2025-09-14 14:28:05.519.
+Test Case '-[BonjourScannerTests.ClassificationMutationEmissionTests testClassificationUpdatedMutationEmitted]' started.
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.364] 🚀 Starting device discovery pipeline
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.364] 📥 PHASE 1: Loading offline device data
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.364] ✅ Network detected and set: 192.168.1
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.365] ℹ️ No offline data found in iCloud
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.365] ℹ️ No local snapshot found
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.365] 🔍 PHASE 2: Performing ARP network scan
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.365] 📡 PHASE 3: Starting Bonjour discovery
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.365] 🚀 Starting Bonjour service discovery (BonjourBrowser)
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.516] ✅ Discovery pipeline completed successfully
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.521] 🌐 Starting subnet ARP scanning
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.964] 📡 Created Bonjour device: 192.168.1.29 (1 services)
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.964] ✅ Resolved service: vdsMini -> vdsMini.local.:22 (_ssh._tcp.)
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.964] ✅ Resolved service: vdsMini -> vdsMini.local.:445 (_smb._tcp.)
+[2025-09-14 06:28:05 +0000][INFO] [ts:1757831285.964] ✅ Resolved service: vdsMini -> vdsMini.local.:7000 (_airplay._tcp.)
+Test Case '-[BonjourScannerTests.ClassificationMutationEmissionTests testClassificationUpdatedMutationEmitted]' passed (0.452 seconds).
+Test Suite 'ClassificationMutationEmissionTests' passed at 2025-09-14 14:28:05.971.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.452 (0.453) seconds
+Test Suite 'RepositoryMutationStreamTests' started at 2025-09-14 14:28:05.972.
+Test Case '-[BonjourScannerTests.RepositoryMutationStreamTests testRepositoryEmitsCreateUpdateRemoveClear]' started.
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.262] ✅ Resolved service: 1206A2005702@vdsMini -> vdsMini.local.:7000 (_raop._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.262] 📡 Created Bonjour device: 192.168.1.6 (1 services)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.262] ✅ Resolved service: vdsMacBookAir -> vdsMacBookAir.local.:22 (_ssh._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.304] ✅ Resolved service: vdsMacBookAir -> vdsMacBookAir.local.:445 (_smb._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.304] 📡 Created Bonjour device: 192.168.1.10 (1 services)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.304] ✅ Resolved service: Master Bedroom -> Master-Bedroom.local.:7000 (_airplay._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.304] 📡 Created Bonjour device: 192.168.1.16 (1 services)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.304] ✅ Resolved service: Shanghai Living Room -> Shanghai-Living-Room.local.:7000 (_airplay._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.304] ✅ Resolved service: vdsMacBookAir -> vdsMacBookAir.local.:7000 (_airplay._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.405] 📡 Created Bonjour device: 192.168.1.90 (1 services)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.405] ✅ Resolved service: orangepi-2 -> orangepi-2.local.:22 (_ssh._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.405] ✅ Resolved service: 5EC6B9FDB1B4@Master Bedroom -> Master-Bedroom.local.:7000 (_raop._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.405] ✅ Resolved service: 763E341BCC07@vdsMacBookAir -> vdsMacBookAir.local.:7000 (_raop._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.405] ✅ Resolved service: 5A265DFB5504@Shanghai Living Room -> Shanghai-Living-Room.local.:7000 (_raop._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.423] 📡 Created Bonjour device: 192.168.1.85 (1 services)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.423] ✅ Resolved service: radxa -> radxa.local.:22 (_ssh._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.458] ✅ Resolved service: vdsMini -> vdsMini.local.:5900 (_rfb._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.458] ✅ Resolved service: HomePodSensor 384200 -> Master-Bedroom.local.:50252 (_hap._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.458] 📡 Created Bonjour device: 192.168.1.64 (1 services)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.458] ✅ Resolved service: zhimi-airpurifier-m1_miio44536483 -> zhimi-airpurifier-m1_miio44536483.local.:54321 (_miio._udp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.458] 📡 Created Bonjour device: 192.168.1.65 (1 services)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.458] ✅ Resolved service: zhimi-airpurifier-m1_miio44533607 -> zhimi-airpurifier-m1_miio44533607.local.:54321 (_miio._udp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.485] ✅ Resolved service: vdsMini -> vdsMini.local.:49158 (_companion-link._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.485] ✅ Resolved service: vdsMacBookAir -> vdsMacBookAir.local.:5900 (_rfb._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.492] ✅ Resolved service: 20745112-D63C-46A8-84C4-4DF7775E8638 -> vdsMacBookAir.local.:55967 (_asquic._udp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.512] ✅ Resolved service: Master Bedroom -> Master-Bedroom.local.:49155 (_companion-link._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.520] ✅ Resolved service: Shanghai Living Room -> Shanghai-Living-Room.local.:49153 (_companion-link._tcp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.520] ✅ Resolved service: 70-35-60-63.1 Master Bedroom -> Master-Bedroom.local.:49675 (_sleep-proxy._udp.)
+[2025-09-14 06:28:06 +0000][INFO] [ts:1757831286.524] ✅ Resolved service: 70-35-60-63.1 Shanghai Living Room -> Shanghai-Living-Room.local.:63568 (_sleep-proxy._udp.)
+[2025-09-14 06:28:07 +0000][INFO] [ts:1757831287.140] ✅ Resolved service: 3576BFC7-417D-4F69-9A81-16150D95EA5B -> ad90bb5d-f0c9-4a44-aa03-b3a34099e5d0.local.:56911 (_asquic._udp.)
+2025-09-14 14:28:09.421149+0800 BonjourScanner[51763:7277801] [Connection] Error synchronizing with cloud for store <(KM3W5N4WXF.plus.agility.BonjourScanner)>: Error Domain=SyncedDefaults Code=8888 "No account" UserInfo={NSLocalizedDescription=No account}
+[2025-09-14 06:28:09 +0000][INFO] [ts:1757831289.870] 📡 Created Bonjour device: 192.168.1.66 (1 services)
+[2025-09-14 06:28:09 +0000][INFO] [ts:1757831289.870] ✅ Resolved service: xiaomi-repeater-v3_miio352127893 -> xiaomi-repeater-v3_miio352127893.local.:5003 (_miio._udp.)
+[2025-09-14 06:28:14 +0000][INFO] [ts:1757831294.990] ⏹️ Subnet scan limited to 50 IPs
+[2025-09-14 06:28:14 +0000][INFO] [ts:1757831294.990] ✅ Subnet scan completed
+2025-09-14 14:28:53.746780+0800 BonjourScanner[52316:7282894] [Connection] Error synchronizing with cloud for store <(KM3W5N4WXF.plus.agility.BonjourScanner)>: Error Domain=SyncedDefaults Code=8888 "No account" UserInfo={NSLocalizedDescription=No account}
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.623] 📥 DeviceStore: Loading devices from iCloud KV store
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.623] 📥 DeviceStore: No devices found in iCloud (first run or empty)
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.785] 🚀 Starting device discovery pipeline
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.785] 📥 PHASE 1: Loading offline device data
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.785] ✅ Network detected and set: 192.168.1
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.786] ℹ️ No offline data found in iCloud
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.786] ℹ️ No local snapshot found
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.786] 🔍 PHASE 2: Performing ARP network scan
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.786] 📡 PHASE 3: Starting Bonjour discovery
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.786] 🚀 Starting Bonjour service discovery (BonjourBrowser)
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.863] ✅ Discovery pipeline completed successfully
+[2025-09-14 06:28:53 +0000][INFO] [ts:1757831333.868] 🌐 Starting subnet ARP scanning
+
+Restarting after unexpected exit, crash, or test timeout; summary will include totals from previous launches.
+
+[2025-09-14 06:28:54 +0000][INFO] [ts:1757831334.031] 📡 Created Bonjour device: 192.168.1.29 (1 services)
+[2025-09-14 06:28:54 +0000][INFO] [ts:1757831334.031] ✅ Resolved service: vdsMini -> vdsMini.local.:22 (_ssh._tcp.)
+[2025-09-14 06:28:54 +0000][INFO] [ts:1757831334.031] ✅ Resolved service: vdsMini -> vdsMini.local.:445 (_smb._tcp.)
+Test Suite 'Selected tests' started at 2025-09-14 14:28:54.037.
+Test Suite 'BonjourScannerTests.xctest' started at 2025-09-14 14:28:54.037.
+Test Suite 'RepositoryMutationStreamTests' started at 2025-09-14 14:28:54.037.
+Test Suite 'RepositoryMutationStreamTests' passed at 2025-09-14 14:28:54.037.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'BonjourScannerTests.xctest' passed at 2025-09-14 14:28:54.038.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.000) seconds
+Test Suite 'Selected tests' passed at 2025-09-14 14:28:54.038.
+	 Executed 0 tests, with 0 failures (0 unexpected) in 0.000 (0.001) seconds
+◇ Test run started.
+↳ Testing Library Version: 1085
+↳ Target Platform: arm64-apple-ios13.0-simulator
+◇ Suite VendorLookupAsyncTests started.
+◇ Suite BonjourBrowserTests started.
+◇ Suite MutationStreamRegressionTests started.
+◇ Suite DeviceMutationFlowTests started.
+◇ Suite BonjourServiceHappyPathTests started.
+◇ Suite LoggingLevelFilteringTests started.
+◇ Suite ARPServiceAsyncTests started.
+◇ Suite BonjourScannerTests started.
+◇ Suite DeviceMutationInterleavingTests started.
+◇ Suite BonjourServiceDedupTests started.
+◇ Test testRemoveAndClearMutations() started.
+◇ Test testAsyncVendorEnrichmentUpdatesDeviceEventually() started.
+◇ Test testCreateThenVendorEnrichmentThenClassification() started.
+◇ Test testBonjourBrowserEmitsEvents() started.
+◇ Suite DeviceClassificationServiceTests started.
+◇ Suite SnapshotStoreTests started.
+◇ Test testResolvedServiceUpdatesDeviceStore() started.
+◇ Test testNoDuplicateLookupAfterCaching() started.
+◇ Suite ClassificationDedupeTests started.
+◇ Test testDeviceCodableRoundTrip() started.
+◇ Test testDeviceClassifierMacByHostname() started.
+◇ Test testThresholdFiltersLowerLevels() started.
+◇ Test testDeviceClassifierHomePodWithASQUIC() started.
+◇ Test testGetMACAsyncRejectsIPv6() started.
+◇ Suite AppModelMutationFlowTests started.
+◇ Test testCalculateSubnetIPsAsync() started.
+◇ Test testDeviceClassifierAppleTVWithASQUIC() started.
+◇ Test testDeviceClassifierXiaomiParsing() started.
+◇ Test testDeviceClassifierHomePod() started.
+◇ Test testFirstMutationEmitted() started.
+◇ Test testDynamicThresholdLowersVerbosity() started.
+◇ Test testServiceNameFormatterSpecialServices() started.
+◇ Test testDeviceClassifierUnknown() started.
+◇ Test testInterleavedCreatesUpdatesClassificationsRemovals() started.
+◇ Test example() started.
+◇ Test testDeviceClassifierPrinter() started.
+◇ Test testResolveDeduplicationSkipsDuplicatesThenAllowsAfterClear() started.
+◇ Test testServiceNameFormatterAlternatePorts() started.
+◇ Test testServiceNameFormatterPortLookup() started.
+◇ Test testDeviceRepositoryCRUD() started.
+◇ Test testApplyClassificationUpdatesDeviceToHomePod() started.
+◇ Test testBurstUpdatesCollapseToSingleClassification() started.
+✔ Test example() passed after 0.001 seconds.
+◇ Test testIncrementalMutationApplication() started.
+◇ Test testSnapshotRoundTrip() started.
+◇ Test testServiceNameFormatterStandardPorts() started.
+◇ Test testServiceNameFormatterFallback() started.
+◇ Test testDeviceClassifierAppleTV() started.
+✔ Test testRemoveAndClearMutations() passed after 0.605 seconds.
+✔ Test testResolvedServiceUpdatesDeviceStore() passed after 0.895 seconds.
+✔ Suite BonjourServiceHappyPathTests passed after 0.896 seconds.
+✔ Test testDeviceClassifierHomePodWithASQUIC() passed after 0.896 seconds.
+✔ Test testDeviceClassifierMacByHostname() passed after 0.896 seconds.
+✔ Test testDeviceClassifierHomePod() passed after 0.896 seconds.
+✔ Test testDeviceClassifierXiaomiParsing() passed after 0.896 seconds.
+✔ Test testServiceNameFormatterSpecialServices() passed after 0.896 seconds.
+✔ Test testDeviceClassifierUnknown() passed after 0.896 seconds.
+✔ Test testDeviceCodableRoundTrip() passed after 0.901 seconds.
+✔ Test testDeviceClassifierPrinter() passed after 0.901 seconds.
+✔ Test testResolveDeduplicationSkipsDuplicatesThenAllowsAfterClear() passed after 0.901 seconds.
+✔ Suite BonjourServiceDedupTests passed after 0.901 seconds.
+✔ Test testServiceNameFormatterPortLookup() passed after 1.202 seconds.
+✔ Test testInterleavedCreatesUpdatesClassificationsRemovals() passed after 1.202 seconds.
+✔ Suite DeviceMutationInterleavingTests passed after 1.202 seconds.
+✔ Test testApplyClassificationUpdatesDeviceToHomePod() passed after 1.494 seconds.
+✔ Test testServiceNameFormatterAlternatePorts() passed after 1.494 seconds.
+✔ Suite DeviceClassificationServiceTests passed after 1.495 seconds.
+✔ Test testDeviceClassifierAppleTVWithASQUIC() passed after 2.371 seconds.
+✔ Test testServiceNameFormatterStandardPorts() passed after 2.373 seconds.
+✔ Test testSnapshotRoundTrip() passed after 2.373 seconds.
+✔ Suite SnapshotStoreTests passed after 2.374 seconds.
+✔ Test testServiceNameFormatterFallback() passed after 2.660 seconds.
+✔ Test testDeviceClassifierAppleTV() passed after 2.660 seconds.
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831334.053] 🆕 Creating new device for IP: 192.168.1.200
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831334.053] 🆕 Created ARP device: 192.168.1.200 (MAC: AA:BB:CC:DD:EE:FF)
+✘ Test testAsyncVendorEnrichmentUpdatesDeviceEventually() recorded an issue at VendorLookupAsyncTests.swift:50:9: Expectation failed: (store.devices["192.168.1.200"]?.vendor → nil) == "TestVendor"
+✘ Test testAsyncVendorEnrichmentUpdatesDeviceEventually() failed after 2.713 seconds with 1 issue.
+✔ Test testCreateThenVendorEnrichmentThenClassification() passed after 2.714 seconds.
+[2025-09-14 06:28:56 +0000][WARN] [ts:1757831334.646] Warn should appear
+✘ Test testThresholdFiltersLowerLevels() recorded an issue at LoggingLevelFilteringTests.swift:17:9: Expectation failed: logs.contains { $0.contains("Warn should appear") }
+✔ Suite DeviceMutationFlowTests passed after 2.714 seconds.
+✘ Test testThresholdFiltersLowerLevels() recorded an issue at LoggingLevelFilteringTests.swift:18:9: Expectation failed: logs.contains { $0.contains("Error should appear") }
+[2025-09-14 06:28:56 +0000][ERROR] [ts:1757831334.646] Error should appear
+✘ Test testThresholdFiltersLowerLevels() failed after 2.714 seconds with 2 issues.
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831335.243] 🆕 Creating new device for IP: 10.0.0.5
+✔ Test testCalculateSubnetIPsAsync() passed after 2.715 seconds.
+✘ Test testNoDuplicateLookupAfterCaching() recorded an issue at VendorLookupAsyncTests.swift:64:9: Expectation failed: (store.devices["10.0.0.5"]?.vendor → nil) == "VendorX"
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831335.243] 🆕 Created ARP device: 10.0.0.5 (MAC: 11:22:33:44:55:66)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.412] 📡 Created Bonjour device: Device.local (1 services)
+✔ Test testGetMACAsyncRejectsIPv6() passed after 2.717 seconds.
+✔ Suite ARPServiceAsyncTests passed after 2.717 seconds.
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.707] ✅ Resolved service: vdsMini -> vdsMini.local.:7000 (_airplay._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.707] 📡 Created Bonjour device: 192.168.1.90 (1 services)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.707] ✅ Resolved service: orangepi-2 -> orangepi-2.local.:22 (_ssh._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.767] 📡 Created Bonjour device: 192.168.1.85 (1 services)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.767] ✅ Resolved service: radxa -> radxa.local.:22 (_ssh._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.767] 📡 Created Bonjour device: 192.168.1.6 (1 services)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.767] ✅ Resolved service: vdsMacBookAir -> vdsMacBookAir.local.:22 (_ssh._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.767] ✅ Resolved service: vdsMacBookAir -> vdsMacBookAir.local.:445 (_smb._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.768] 📡 Created Bonjour device: 192.168.1.10 (1 services)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.768] ✅ Resolved service: Master Bedroom -> Master-Bedroom.local.:7000 (_airplay._tcp.)
+✔ Test testBonjourBrowserEmitsEvents() passed after 2.747 seconds.
+✔ Suite BonjourBrowserTests passed after 2.748 seconds.
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.777] ✅ Resolved service: 1206A2005702@vdsMini -> vdsMini.local.:7000 (_raop._tcp.)
+✔ Test testIncrementalMutationApplication() passed after 2.752 seconds.
+✔ Suite AppModelMutationFlowTests passed after 2.752 seconds.
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.777] 📡 Created Bonjour device: 192.168.1.16 (1 services)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.777] ✅ Resolved service: Shanghai Living Room -> Shanghai-Living-Room.local.:7000 (_airplay._tcp.)
+✔ Test testFirstMutationEmitted() passed after 2.776 seconds.
+✔ Suite MutationStreamRegressionTests passed after 2.776 seconds.
+✘ Test testNoDuplicateLookupAfterCaching() failed after 2.780 seconds with 1 issue.
+✔ Test testBurstUpdatesCollapseToSingleClassification() passed after 2.779 seconds.
+✔ Suite ClassificationDedupeTests passed after 2.780 seconds.
+✘ Suite VendorLookupAsyncTests failed after 2.780 seconds with 2 issues.
+[2025-09-14 06:28:56 +0000][DEBUG] [ts:1757831336.817] Later debug visible
+✔ Test testDeviceRepositoryCRUD() passed after 2.784 seconds.
+✔ Suite BonjourScannerTests passed after 2.785 seconds.
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.820] ✅ Resolved service: vdsMacBookAir -> vdsMacBookAir.local.:7000 (_airplay._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.820] ✅ Resolved service: 763E341BCC07@vdsMacBookAir -> vdsMacBookAir.local.:7000 (_raop._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.821] ✅ Resolved service: 5A265DFB5504@Shanghai Living Room -> Shanghai-Living-Room.local.:7000 (_raop._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.829] 🏢 Updated 10.0.0.5 with vendor: VendorX
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.829] 🏢 Updated 192.168.1.200 with vendor: TestVendor
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.882] ✅ Resolved service: 5EC6B9FDB1B4@Master Bedroom -> Master-Bedroom.local.:7000 (_raop._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.882] ✅ Resolved service: HomePodSensor 384200 -> Master-Bedroom.local.:50252 (_hap._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.882] 📡 Created Bonjour device: 192.168.1.64 (1 services)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.882] ✅ Resolved service: zhimi-airpurifier-m1_miio44536483 -> zhimi-airpurifier-m1_miio44536483.local.:54321 (_miio._udp.)
+✔ Test testDynamicThresholdLowersVerbosity() passed after 2.857 seconds.
+✘ Suite LoggingLevelFilteringTests failed after 2.858 seconds with 2 issues.
+✘ Test run with 33 tests in 14 suites failed after 2.858 seconds with 4 issues.
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.984] 📡 Created Bonjour device: 192.168.1.65 (1 services)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.984] ✅ Resolved service: zhimi-airpurifier-m1_miio44533607 -> zhimi-airpurifier-m1_miio44533607.local.:54321 (_miio._udp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.984] 📡 Created Bonjour device: 192.168.1.66 (1 services)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.984] ✅ Resolved service: xiaomi-repeater-v3_miio352127893 -> xiaomi-repeater-v3_miio352127893.local.:5003 (_miio._udp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.984] ✅ Resolved service: vdsMini -> vdsMini.local.:5900 (_rfb._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.984] ✅ Resolved service: vdsMacBookAir -> vdsMacBookAir.local.:5900 (_rfb._tcp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.984] ✅ Resolved service: 3576BFC7-417D-4F69-9A81-16150D95EA5B -> vdsMini.local.:56911 (_asquic._udp.)
+[2025-09-14 06:28:56 +0000][INFO] [ts:1757831336.984] ✅ Resolved service: vdsMini -> vdsMini.local.:49158 (_companion-link._tcp.)
+[2025-09-14 06:28:57 +0000][INFO] [ts:1757831337.009] ✅ Resolved service: 20745112-D63C-46A8-84C4-4DF7775E8638 -> vdsMacBookAir.local.:55967 (_asquic._udp.)
+[2025-09-14 06:28:57 +0000][INFO] [ts:1757831337.013] ✅ Resolved service: Master Bedroom -> Master-Bedroom.local.:49155 (_companion-link._tcp.)
+[2025-09-14 06:28:57 +0000][INFO] [ts:1757831337.013] ✅ Resolved service: Shanghai Living Room -> Shanghai-Living-Room.local.:49153 (_companion-link._tcp.)
+[2025-09-14 06:28:57 +0000][INFO] [ts:1757831337.017] ✅ Resolved service: 70-35-60-63.1 Master Bedroom -> Master-Bedroom.local.:49675 (_sleep-proxy._udp.)
+[2025-09-14 06:28:57 +0000][INFO] [ts:1757831337.028] ✅ Resolved service: 70-35-60-63.1 Shanghai Living Room -> Shanghai-Living-Room.local.:63568 (_sleep-proxy._udp.)
+
+Test session results, code coverage, and logs:
+	/Users/vds/Library/Developer/Xcode/DerivedData/BonjourScanner-dysnvgekyygaodccctspnfkqvzkt/Logs/Test/Test-BonjourScanner-2025.09.14_14-27-57-+0800.xcresult
+
+Testing started

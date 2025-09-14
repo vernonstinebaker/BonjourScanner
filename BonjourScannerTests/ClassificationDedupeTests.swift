@@ -34,11 +34,11 @@ struct ClassificationDedupeTests {
             store.updateDevice(key: key, device: device, classify: true)
         }
 
-        // Wait until classification invoked (poll to reduce flakiness)
-        for _ in 0..<20 where invocationCount == 0 {
-            try await Task.sleep(nanoseconds: 50_000_000) // 50ms * 20 = 1s max
+        // Wait until classification invoked using polling helper (<=1s)
+        let invoked = await waitFor(timeout: 1.0, pollInterval: 0.05) {
+            invocationCount > 0
         }
-
+        #expect(invoked)
         #expect(invocationCount == 1)
     }
 }

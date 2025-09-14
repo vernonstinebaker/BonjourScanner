@@ -182,10 +182,13 @@ class DeviceStore: ObservableObject {
             guard let foundVendor = vendor else { return }
             await MainActor.run { [foundVendor] in
                 // Re-check still unset before applying to avoid stomping updates
-                guard var latest = self.devices[key], latest.vendor == nil else { return }
-                latest.vendor = foundVendor
-                self.updateDevice(key: key, device: latest)
-                self.loggingCoordinator.log("🏢 Updated \(key) with vendor: \(foundVendor)", level: .info)
+                if var latest = self.devices[key], latest.vendor == nil {
+                    latest.vendor = foundVendor
+                    self.updateDevice(key: key, device: latest)
+                    self.loggingCoordinator.log("🏢 Updated \(key) with vendor: \(foundVendor)", level: .info)
+                } else {
+                    self.loggingCoordinator.log("🏢 Skipped vendor update for \(key) (already set)", level: .debug)
+                }
             }
         }
     }

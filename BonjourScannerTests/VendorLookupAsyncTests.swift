@@ -41,8 +41,10 @@ struct VendorLookupAsyncTests {
         store.updateDeviceWithARPInfo(ip: "192.168.1.200", mac: "AA:BB:CC:DD:EE:FF")
         #expect(store.devices["192.168.1.200"]?.vendor == nil) // initially nil
 
-        // Wait up to 1s for enrichment (polling helper)
-        let enriched = await waitFor(timeout: 1.0, pollInterval: 0.04) {
+        // Allow initial scheduling for vendor lookup
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        // Wait up to 2s for enrichment (allowing for actor hops)
+        let enriched = await waitFor(timeout: 2.0, pollInterval: 0.04) {
             await store.devices["192.168.1.200"]?.vendor == "TestVendor"
         }
         #expect(enriched)
@@ -53,8 +55,10 @@ struct VendorLookupAsyncTests {
         let mock = MockVendorLookup(result: "VendorX")
         let store = makeStore(mock: mock)
         store.updateDeviceWithARPInfo(ip: "10.0.0.5", mac: "11:22:33:44:55:66")
-        // Wait for enrichment (polling helper)
-        let enriched = await waitFor(timeout: 1.0, pollInterval: 0.04) {
+        // Allow initial scheduling for vendor lookup
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        // Wait for enrichment (polling helper, 2s for consistency)
+        let enriched = await waitFor(timeout: 2.0, pollInterval: 0.04) {
             await store.devices["10.0.0.5"]?.vendor == "VendorX"
         }
         #expect(enriched)

@@ -34,11 +34,12 @@ final class RepositoryMutationStreamTests: XCTestCase {
         store.clear()
 
         // Add timeout safeguard to avoid hanging the test runner
-        let start = Date()
-        while collected.count < 4 && Date().timeIntervalSince(start) < 1.0 {
-            try await Task.sleep(nanoseconds: 20_000_000)
+        // Poll for expected number of mutations (<= 1s)
+        let allArrived = await waitFor(timeout: 1.0, pollInterval: 0.02) {
+            collected.count == 4
         }
         collectTask.cancel()
+        XCTAssertTrue(allArrived, "Timed out waiting for 4 mutations; got \(collected.count)")
 
         XCTAssertEqual(collected.count, 4, "Expected 4 mutations (create, update, remove, clear); got \(collected.count)")
         if collected.count == 4 {

@@ -62,4 +62,20 @@ The project uses the built-in XCTest framework for unit tests.
 - Use background queues for network operations
 - Cache OUI data for performance
 
+## Test Environment Behavior
+
+To keep unit tests deterministic and avoid unintended UI / background side effects, the app entry point (`BonjourScannerApp`) detects when it is running under XCTest using the `XCTestConfigurationFilePath` environment variable. When present, the app:
+
+- Presents an empty `EmptyView()` instead of the full `ContentView`.
+- Skips calling `appModel.start()` and suppresses menu command registration.
+- Avoids saving offline data on scene phase changes.
+
+Implications for tests:
+- Tests should instantiate `AppModel` directly when needed and call `__test_shutdown()` after use to terminate background tasks.
+- UI-dependent integration tests (if added) must explicitly disable or work around this guard (e.g., by launching without the XCTest environment) to exercise full app lifecycle.
+
+## Polling Helpers
+
+A polling utility (`waitFor` / `waitForSync`) is available in `BonjourScannerTests/TestWait.swift` to replace fixed `Task.sleep` calls. Prefer these helpers for awaiting asynchronous conditions to reduce flakiness.
+
 This file ensures consistency across different development sessions and provides quick reference for common operations.

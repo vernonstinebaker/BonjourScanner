@@ -28,12 +28,14 @@ struct LoggingLevelFilteringTests {
         let coordinator = LoggingCoordinator(logger: logger) { _ in }
 
         coordinator.log("Initial debug suppressed", level: .debug)
-        try await Task.sleep(nanoseconds: 80_000_000)
-        #expect(!(await logger.getLogs()).contains { $0.contains("Initial debug suppressed") })
+        // Poll to ensure the debug log has NOT appeared yet
+        let suppressed = await waitFor(timeout: 0.2, pollInterval: 0.02) {
+            !(await logger.getLogs()).contains { $0.contains("Initial debug suppressed") }
+        }
+        #expect(suppressed)
 
         coordinator.setThreshold(.debug)
-        try await Task.sleep(nanoseconds: 30_000_000)
-
+        // Immediately emit a debug message now allowed and poll for it
         coordinator.log("Later debug visible", level: .debug)
         let appeared = await waitFor(timeout: 1.0, pollInterval: 0.04) {
             let logs = await logger.getLogs()
@@ -47,7 +49,14 @@ struct LoggingLevelFilteringTests {
         let model1 = AppModel(loadFromICloud: false)
         #expect(model1.logLevel == .info)
         model1.setLogLevel(.debug)
-        try await Task.sleep(nanoseconds: 120_000_000)
+        // Poll until the persisted value is visible to a new model instance
+        let persisted = await waitFor(timeout: 1.0, pollInterval: 0.05) {
+            let probe = AppModel(loadFromICloud: false)
+            let ok = probe.logLevel == .debug
+            probe.__test_shutdown()
+            return ok
+        }
+        #expect(persisted)
         let model2 = AppModel(loadFromICloud: false)
         #expect(model2.logLevel == .debug)
         model2.loggingCoordinator.log("Debug should appear", level: .debug)

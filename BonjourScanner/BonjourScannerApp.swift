@@ -9,23 +9,34 @@ import SwiftUI
 
 @main
 struct BonjourScannerApp: App {
+    // Skip full app initialization during XCTest runs to avoid interfering with test lifecycle.
+    private var isRunningTests: Bool { ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil }
+
     @StateObject private var appModel = AppModel()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(appModel)
-                .task { appModel.start() }
+            if isRunningTests {
+                // Minimal empty view when under test to prevent unintended background tasks / UI.
+                EmptyView()
+            } else {
+                ContentView()
+                    .environmentObject(appModel)
+                    .task { appModel.start() }
+            }
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
+            guard !isRunningTests else { return }
             if newPhase == .background || newPhase == .inactive {
                 // Save device data when app goes to background or becomes inactive
                 appModel.saveOfflineData()
             }
         }
         .commands {
-            AppMenuCommands(appModel: appModel)
+            if !isRunningTests { // suppress menu commands in test mode
+                AppMenuCommands(appModel: appModel)
+            }
         }
     }
 }

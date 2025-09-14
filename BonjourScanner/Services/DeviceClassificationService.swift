@@ -47,6 +47,7 @@ final class ClassificationDedupeCoordinator {
 }
 
 /// Service for classifying devices and managing classification updates
+@MainActor
 class DeviceClassificationService: DeviceClassificationServiceProtocol {
     private weak var deviceStore: DeviceStore?
 
@@ -84,19 +85,23 @@ class DeviceClassificationService: DeviceClassificationServiceProtocol {
 
     /// Applies classification to a device and updates it in the device store
     func applyClassification(for key: String) async throws {
-        guard let deviceStore = deviceStore, let device = deviceStore.getDevice(key: key) else {
+        guard let deviceStore = deviceStore, let original = deviceStore.getDevice(key: key) else {
             throw BonjourScannerError.repositoryAccessFailed(key: key)
         }
         applyInvocationHandler?(key)
 
-        var updatedDevice = device
-        let classification = try await classifyDevice(hostname: device.hostname, services: device.services)
+        // Compute classification based on original snapshot (services unlikely to change drastically)
+        let classification = try await classifyDevice(hostname: original.hostname, services: original.services)
+
+        // Re-fetch latest device to merge in any concurrent vendor/MAC updates before applying classification.
+        let latest = deviceStore.getDevice(key: key) ?? original
+        var updatedDevice = latest
 
         if let deviceType = classification.type {
-            let shouldUpdate = device.deviceType == nil ||
-                                device.deviceType != deviceType ||
-                                classification.confidence > device.deviceTypeConfidence ||
-                                (device.deviceType == deviceType && classification.confidence > device.deviceTypeConfidence)
+            let shouldUpdate = updatedDevice.deviceType == nil ||
+                               updatedDevice.deviceType != deviceType ||
+                               classification.confidence > updatedDevice.deviceTypeConfidence ||
+                               (updatedDevice.deviceType == deviceType && classification.confidence > updatedDevice.deviceTypeConfidence)
 
             if shouldUpdate {
                 updatedDevice.deviceType = deviceType

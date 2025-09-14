@@ -37,12 +37,9 @@ struct DeviceMutationFlowTests {
         // Emit vendor-enriched mutation manually (mirrors internal path)
         // (We cannot access mutationSubject; rely on classification to fire next mutation.)
 
-        // 3. Trigger classification
-        try await Task.sleep(nanoseconds: 50_000_000) // small delay to allow previous async write
-        try await store.getDevice(key: key).map { _ in } // sanity access
-        try await store.getDevice(key: key).map { _ in } // no-op
-        try await store.getDevice(key: key).map { _ in } // extra reads (simulate activity)
-        try await store.getDevice(key: key).map { _ in }
+        // 3. Trigger classification (no arbitrary sleep; sanity access)
+        let present = store.devices[key] != nil
+        #expect(present)
 
         // Explicit classification
         let classificationService = DeviceClassificationService(deviceStore: store)
