@@ -1,7 +1,7 @@
 # BonjourScanner Backlog (Local Markdown Tracking)
 
 Date Generated: 2025-09-13  
-Last Updated: 2025-09-14  
+Last Updated: 2025-09-15  
 Scope: Hardening, performance, concurrency, test coverage, developer experience.
 
 ## Definition of Done (Global)
@@ -31,7 +31,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-7  | Log level system                                | P1 | done        |       | 2025-09-14  | Filtering + persistence tests added |
 | BJS-8  | ARP log batching                                | P2 | pending     |       | -           | After BJS-7 |
 | BJS-9  | Metrics overlay (basic)                         | P2 | pending     |       | -           | After BJS-7 |
-| BJS-10 | IP heuristics centralization                    | P1 | in_progress |       | 2025-09-14  | Before BJS-18 |
+| BJS-10 | IP heuristics centralization                    | P1 | done        |       | 2025-09-15  | Before BJS-18 |
 | BJS-11 | Service label compiler                          | P2 | pending     |       | -           |         |
 | BJS-12 | BonjourService resolve path tests               | P1 | pending     |       | -           |         |
 | BJS-13 | Subnet scan cancellation test                   | P1 | done        |       | 2025-09-14  | Integration test active under ENABLE_EXTENDED_TESTS (BJS-13) |
@@ -46,7 +46,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-22 | Metrics actor                                   | P2 | pending     |       | -           | After BJS-7 |
 | BJS-23 | Update PLAN.md post-consolidation               | P2 | pending     |       | -           | After BJS-4/10 |
 | BJS-24 | CONTRIBUTING.md (trunk workflow)                | P3 | pending     |       | -           | After core patterns stable |
-| BJS-25 | Legacy Bonjour test rewrite                     | P1 | in_progress |       | 2025-09-15  | After BJS-3/4; replace skipped legacy tests |
+| BJS-25 | Legacy Bonjour test rewrite                     | P1 | done        |       | 2025-09-15  | After BJS-3/4; replace skipped legacy tests |
 
 ---
 ## Item Details
