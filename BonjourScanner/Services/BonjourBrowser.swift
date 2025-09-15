@@ -9,13 +9,15 @@ public enum BonjourEvent: Equatable {
 }
 
 /// Minimal browser that exposes an AsyncStream of BonjourEvent.
-/// NOTE: This initial version is stream-first and testable; NetServiceBrowser wiring can be added incrementally.
+/// Stream-first and testable; system NetServiceBrowser wiring can be disabled for tests.
 public final class BonjourBrowser: NSObject, NetServiceBrowserDelegate {
     public typealias Event = BonjourEvent
 
     private let stream: AsyncStream<Event>
     private var continuation: AsyncStream<Event>.Continuation?
 
+    // Feature flag: allow tests to disable spawning real NetServiceBrowser instances
+    private let enableSystemBrowsing: Bool
 
     // Active browsers and state
     private var serviceBrowsers: [String: NetServiceBrowser] = [:]
@@ -31,7 +33,8 @@ public final class BonjourBrowser: NSObject, NetServiceBrowserDelegate {
         "_touch-able._tcp.", "_sleep-proxy._udp.", "_device-info._tcp."
     ]
 
-    public override init() {
+    public init(enableSystemBrowsing: Bool = true) {
+        self.enableSystemBrowsing = enableSystemBrowsing
         var localContinuation: AsyncStream<Event>.Continuation?
         self.stream = AsyncStream<Event> { continuation in
             continuation.onTermination = { _ in }
@@ -41,21 +44,16 @@ public final class BonjourBrowser: NSObject, NetServiceBrowserDelegate {
         super.init()
     }
 
-    // Legacy test compatibility initializer (ignored flag)
-    public convenience init(enableSystemBrowsing: Bool) {
-        self.init()
-        // Parameter retained for backward-compatible tests; start() controls browsing.
-    }
+    /// Legacy test compatibility initializer retained (flag now honored)
 
     /// Returns the event stream for consumers
     public func events() -> AsyncStream<Event> { stream }
-
-    
 
     // MARK: - Control
     public func start(domain: String = "local.") {
         if started { return }
         started = true
+        guard enableSystemBrowsing else { return }
         for type in commonServiceTypes {
             if serviceBrowsers[type] != nil { continue }
             let browser = NetServiceBrowser()
@@ -90,7 +88,7 @@ public final class BonjourBrowser: NSObject, NetServiceBrowserDelegate {
         continuation?.yield(.error(message: "Browser search failed (code: \(code))"))
     }
 
-    // MARK: - Test hooks (safe no-ops in release)
+    // MARK: - Test hooks
     /// Emits a found event (used by tests; in production wired from NetServiceBrowser delegate callbacks)
     public func testEmitFound(name: String, type: String, domain: String) {
         continuation?.yield(.found(name: name, type: type, domain: domain))

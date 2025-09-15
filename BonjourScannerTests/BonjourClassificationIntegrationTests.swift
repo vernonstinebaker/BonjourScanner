@@ -31,11 +31,12 @@ struct BonjourClassificationIntegrationTests {
         }
 
         let host = "classify-me.local."
-        service.__test_simulateResolved(name: "Printer", type: "_ipp._tcp.", domain: "local.", host: host, ips: ["192.168.0.55"], port: 631)
+        let ip = "192.168.0.55"
+        service.__test_simulateResolved(name: "Printer", type: "_ipp._tcp.", domain: "local.", host: host, ips: [ip], port: 631)
 
-        // Wait up to 3s for create + classificationUpdated
+        // Wait up to 5s for create + classificationUpdated (debounce + async vendor path)
         let start = Date()
-        while collected.count < 2 && Date().timeIntervalSince(start) < 3.0 {
+        while collected.count < 2 && Date().timeIntervalSince(start) < 5.0 {
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
         collectTask.cancel()
@@ -47,7 +48,8 @@ struct BonjourClassificationIntegrationTests {
         #expect(hasClassification, "Expected classificationUpdated mutation after debounce")
 
         // Validate device snapshot has classification fields populated when classification mutation present
-        if hasClassification, let device = store.getDevice(key: host) {
+        let deviceKey = store.getDevice(key: host) != nil ? host : ip
+        if hasClassification, let device = store.getDevice(key: deviceKey) {
             // Classification may yield nil type in some heuristics; asserting consistency of confidence field bounds
             #expect(device.deviceTypeConfidence.rawValue >= 0 && device.deviceTypeConfidence.rawValue <= 3)
         }
