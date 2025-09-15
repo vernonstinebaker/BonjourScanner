@@ -46,7 +46,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-22 | Metrics actor                                   | P2 | pending     |       | -           | After BJS-7 |
 | BJS-23 | Update PLAN.md post-consolidation               | P2 | pending     |       | -           | After BJS-4/10 |
 | BJS-24 | CONTRIBUTING.md (trunk workflow)                | P3 | pending     |       | -           | After core patterns stable |
-| BJS-25 | Legacy Bonjour test rewrite                     | P1 | pending     |       | -           | After BJS-3/4; replace skipped legacy tests |
+| BJS-25 | Legacy Bonjour test rewrite                     | P1 | in_progress |       | 2025-09-15  | After BJS-3/4; replace skipped legacy tests |
 
 ---
 ## Item Details
