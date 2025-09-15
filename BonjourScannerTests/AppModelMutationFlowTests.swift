@@ -18,6 +18,8 @@ struct AppModelMutationFlowTests {
 
         // 1. Simulate Bonjour discovery create
         let key = "Device.local"
+        // Brief yield to allow mutation stream consumer Task inside AppModel to start
+        try await Task.sleep(nanoseconds: 30_000_000)
         model.deviceStore.updateDeviceWithBonjourInfo(
             key: key,
             hostname: key,
