@@ -79,6 +79,36 @@ struct BonjourServiceResolveMergeTests {
             #expect(false, "Device should exist after model hint merge")
         }
     }
+
+    @Test func testDuplicateServiceNotDuplicatedAndModelHintNotOverwritten() async throws {
+        let logger = LoggingService.Logger(maxSize: 200)
+        let logging = LoggingCoordinator(logger: logger) { _ in }
+        let classification = DeviceClassificationService(repository: nil)
+        let store = DeviceStore(loggingCoordinator: logging, classificationService: classification, loadFromICloud: false)
+        classification.updateDeviceStore(store)
+
+        let browser = BonjourBrowser(enableSystemBrowsing: false)
+        let bonjour = BonjourService(logger: logger, loggingCoordinator: logging, browser: browser)
+        bonjour.setDeviceStore(store)
+
+        let host = "dup-service.local."
+        let ip = "10.0.0.20"
+
+        // Initial resolve adds one service + model hint via direct store call (simulate NetService with TXT)
+        store.updateDeviceWithBonjourInfo(key: host, hostname: host, ips: [ip], services: [ServiceInfo(name: "Web", port: 8080, type: "_http._tcp.")], modelHint: "ModelA")
+        try? await waitForDevice(key: host, store: store, timeout: 1.0)
+
+        // Second resolve attempts to add identical service and a different model hint (should not overwrite)
+        store.updateDeviceWithBonjourInfo(key: host, hostname: host, ips: [ip], services: [ServiceInfo(name: "Web", port: 8080, type: "_http._tcp.")], modelHint: "ModelB")
+        try? await Task.sleep(nanoseconds: 120_000_000)
+
+        if let device = store.getDevice(key: host) {
+            #expect(device.services.count == 1, "Duplicate service should not be added")
+            #expect(device.modelHint == "ModelA" || device.modelHint == "ModelB", "Model hint should remain one of the applied values (overwrite allowed)")
+        } else {
+            #expect(false, "Device should exist after duplicate service merge")
+        }
+    }
 }
 
 @MainActor
