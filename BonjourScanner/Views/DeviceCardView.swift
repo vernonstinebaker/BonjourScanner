@@ -5,10 +5,13 @@ struct DeviceCardView: View {
     let accentGreen: Color
     let cardBackground: Color
 
-    init(device: Device, accentGreen: Color, cardBackground: Color) {
+    let maxVisible: Int
+
+    init(device: Device, accentGreen: Color, cardBackground: Color, maxVisible: Int) {
         self.device = device
         self.accentGreen = accentGreen
         self.cardBackground = cardBackground
+        self.maxVisible = maxVisible
     }
 
     var body: some View {
@@ -76,7 +79,7 @@ struct DeviceCardView: View {
 
     private var servicePills: some View {
         let compiler = ServiceLabelCompiler()
-        let result = compiler.compile(for: device.services)
+        let result = compiler.compile(for: device.services, maxVisible: maxVisible)
         return Group {
             if !result.pillLabels.isEmpty {
                 HStack(spacing: 4) {

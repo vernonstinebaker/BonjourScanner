@@ -39,4 +39,13 @@ final class ServiceLabelCompilerTests: XCTestCase {
         let sorted = result.pillLabels.sorted()
         XCTAssertEqual(result.pillLabels, sorted)
     }
+
+    func testCustomMaxVisibleFive() {
+        var services: Set<ServiceInfo> = []
+        for i in 0..<11 { services.insert(ServiceInfo(name: "S\(i)", port: 9000 + i, type: "_y._tcp.")) }
+        let result = ServiceLabelCompiler().compile(for: services, maxVisible: 5)
+        XCTAssertEqual(result.pillLabels.count, 6) // 5 + overflow
+        XCTAssertTrue(result.pillLabels.last?.hasPrefix("+") == true)
+        XCTAssertEqual(result.overflow, services.count - 5)
+    }
 }

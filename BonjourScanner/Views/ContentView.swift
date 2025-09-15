@@ -55,7 +55,7 @@ struct ContentView: View {
                         } else {
                             ForEach(filteredKeys, id: \.self) { key in
                                 if let device = filteredDevices[key] {
-                                    DeviceCardView(device: device, accentGreen: accentGreen, cardBackground: cardBackground)
+                                    DeviceCardView(device: device, accentGreen: accentGreen, cardBackground: cardBackground, maxVisible: appModel.servicePillMaxVisible)
                                         .padding(.horizontal)
                                         .onTapGesture { selectedDeviceKey = key }
                                 }

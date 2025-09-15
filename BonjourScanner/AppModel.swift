@@ -10,11 +10,13 @@ class AppModel: ObservableObject {
         }
     }
     private let logLevelDefaultsKey = "logLevelThreshold"
+    private let servicePillMaxVisibleKey = "servicePillMaxVisible"
     // Published state
     @Published var devices: [String: Device] = [:]
     @Published var debugLog: [String] = []
     @Published var isPaused: Bool = false
     @Published var logLevel: LoggingService.LogLevel = .info
+    @Published var servicePillMaxVisible: Int = 10
 
     // Core components
     let logger: LoggingService.Logger
@@ -39,6 +41,13 @@ class AppModel: ObservableObject {
             self.logLevel = .info
         }
         self.loggingCoordinator = LoggingCoordinator(logger: logger) { _ in }
+
+        // temp assign; will clamp after full init
+        if let storedMax = UserDefaults.standard.value(forKey: servicePillMaxVisibleKey) as? Int {
+            self.servicePillMaxVisible = storedMax
+        } else {
+            self.servicePillMaxVisible = 10
+        }
 
         // Services
         self.kvStore = ICloudKeyValueStore.shared
@@ -100,6 +109,8 @@ class AppModel: ObservableObject {
         }
 
         // iCloud change notifications (throttled/no-op for now)
+        // Clamp persisted setting after all properties initialized
+        self.servicePillMaxVisible = clampServicePillMax(self.servicePillMaxVisible)
         setupICloudSync()
     }
 
@@ -119,6 +130,15 @@ class AppModel: ObservableObject {
         UserDefaults.standard.set(level.rawValue, forKey: logLevelDefaultsKey)
         loggingCoordinator.log("🔧 Log level set to \(level)", level: .info)
     }
+
+    func setServicePillMaxVisible(_ value: Int) {
+        let clamped = clampServicePillMax(value)
+        servicePillMaxVisible = clamped
+        UserDefaults.standard.set(clamped, forKey: servicePillMaxVisibleKey)
+        loggingCoordinator.log("🔧 Service pill max set to \(clamped)", level: .info)
+    }
+
+    private func clampServicePillMax(_ v: Int) -> Int { max(4, min(30, v)) }
 
     func saveOfflineData() {
         let currentDevices = deviceStore.devices

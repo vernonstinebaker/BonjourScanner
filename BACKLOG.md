@@ -32,7 +32,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-8  | ARP log batching                                | P2 | pending     |       | -           | After BJS-7 |
 | BJS-9  | Metrics overlay (basic)                         | P2 | pending     |       | -           | After BJS-7 |
 | BJS-10 | IP heuristics centralization                    | P1 | done        |       | 2025-09-15  | Before BJS-18 |
-| BJS-11 | Service label compiler                          | P2 | pending     |       | -           |         |
+| BJS-11 | Service label compiler                          | P2 | done        |       | 2025-09-15  | Done: unified compiler, overflow pills, configurable limit + settings redesign |
 | BJS-12 | BonjourService resolve path tests               | P1 | done        |       | 2025-09-15  | Resolve + dedupe tests, stability adjustments (timeouts/readiness) |
 | BJS-13 | Subnet scan cancellation test                   | P1 | done        |       | 2025-09-14  | Integration test active under ENABLE_EXTENDED_TESTS (BJS-13) |
 | BJS-14 | Offline merge integrity tests                   | P2 | pending     |       | -           |         |
