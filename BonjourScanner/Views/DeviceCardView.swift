@@ -78,12 +78,11 @@ struct DeviceCardView: View {
     }
 
     private var servicePills: some View {
-        let compiler = ServiceLabelCompiler()
-        let result = compiler.compile(for: device.services, maxVisible: maxVisible)
+        let compiled = ServiceLabelCompiler.shared.compile(for: device.services, maxVisible: maxVisible)
         return Group {
-            if !result.pillLabels.isEmpty {
+            if !compiled.pillLabels.isEmpty {
                 HStack(spacing: 4) {
-                    ForEach(result.pillLabels, id: \.self) { label in
+                    ForEach(compiled.pillLabels, id: \.self) { label in
                         let baseLabel = label.hasPrefix("+") ? label : (label.components(separatedBy: " ×").first ?? label)
                         Text(label)
                             .font(.system(size: 10, weight: .medium))

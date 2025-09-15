@@ -5,18 +5,17 @@ struct DeviceDetailServicesSection: View {
     @EnvironmentObject private var appModel: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let compiledResult = ServiceLabelCompiler.shared.compile(for: viewModel.device.services, maxVisible: appModel.servicePillMaxVisible)
+        return VStack(alignment: .leading, spacing: 12) {
             Text("Services").font(.headline)
             if viewModel.device.services.isEmpty {
                 Text("None discovered").font(.caption).foregroundColor(.secondary)
             } else {
                 // Pill strip summary
-                let compiler = ServiceLabelCompiler()
-                let compiled = compiler.compile(for: viewModel.device.services, maxVisible: appModel.servicePillMaxVisible)
-                if !compiled.pillLabels.isEmpty {
+                if !compiledResult.pillLabels.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
-                            ForEach(compiled.pillLabels, id: \.self) { label in
+                            ForEach(compiledResult.pillLabels, id: \.self) { label in
                                 let baseLabel = label.hasPrefix("+") ? label : (label.components(separatedBy: " ×").first ?? label)
                                 Text(label)
                                     .font(.system(size: 11, weight: .medium))
@@ -28,8 +27,8 @@ struct DeviceDetailServicesSection: View {
                             }
                         }
                     }
-                    if compiled.overflow > 0 {
-                        Text("+\(compiled.overflow) more (see detailed list below)")
+                    if compiledResult.overflow > 0 {
+                        Text("+\(compiledResult.overflow) more (see detailed list below)")
                             .font(.caption2)
                             .foregroundColor(.secondary)
                     }

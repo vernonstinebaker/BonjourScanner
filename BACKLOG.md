@@ -38,7 +38,7 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-14 | Offline merge integrity tests                   | P2 | pending     |       | -           |         |
 | BJS-15 | Performance baseline tests                      | P2 | pending     |       | -           |         |
 | BJS-16 | ContentView modularization                      | P2 | pending     |       | -           |         |
-| BJS-17 | Precomputed service pills cache                 | P3 | pending     |       | -           | After BJS-11 |
+| BJS-17 | Precomputed service pills cache                 | P3 | done        |       | 2025-09-15  | Synchronous cached compiler (hits/misses) |
 | BJS-18 | Async method renaming cleanup                   | P3 | pending     |       | -           | After BJS-10 |
 | BJS-19 | Sendable & isolation audit                      | P3 | pending     |       | -           |         |
 | BJS-20 | ARP capability state surface                    | P2 | pending     |       | -           |         |
