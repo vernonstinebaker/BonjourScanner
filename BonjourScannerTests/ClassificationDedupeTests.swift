@@ -15,7 +15,6 @@ struct ClassificationDedupeTests {
     }
 
     @MainActor
-    @MainActor
     @Test func testBurstUpdatesCollapseToSingleClassification() async throws {
         let store = makeStore()
         guard let classificationService = (Mirror(reflecting: store).children.first { $0.label == "classificationService" }?.value) as? DeviceClassificationService else {
