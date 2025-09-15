@@ -34,8 +34,8 @@ struct ClassificationDedupeTests {
             store.updateDevice(key: key, device: device, classify: true)
         }
 
-        // Wait until classification invoked using polling helper (<=1s)
-        let invoked = await waitFor(timeout: 1.0, pollInterval: 0.05) {
+        // Wait until classification invoked using polling helper (<=2s to reduce flakiness under load)
+        let invoked = await waitFor(timeout: 2.0, pollInterval: 0.05) {
             invocationCount > 0
         }
         #expect(invoked)

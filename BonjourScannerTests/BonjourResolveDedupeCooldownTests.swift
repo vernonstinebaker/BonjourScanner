@@ -18,6 +18,8 @@ struct BonjourResolveDedupeCooldownTests {
         service.setDeviceStore(store)
 
         service.startDiscovery()
+        // Small readiness delay to ensure events task starts consuming before first emitted event
+        try? await Task.sleep(nanoseconds: 50_000_000)
         let name = "DedupeTest"
         let type = "_http._tcp."
         let domain = "local."
