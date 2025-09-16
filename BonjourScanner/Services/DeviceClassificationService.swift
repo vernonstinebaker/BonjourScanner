@@ -20,14 +20,17 @@ protocol DeviceClassificationServiceProtocol: DeviceClassifierProtocol, DeviceCl
 
 // MARK: - Dedupe Coordinator
 /// Debounces classification requests per device key to prevent redundant bursts.
-/// Implementation switched from Task.sleep-based debounce to DispatchWorkItem
-/// to avoid intermittent cancellation under heavy structured-concurrency test
-/// loads (fixes flaky ClassificationDedupeTests on macOS).
+/// Re-implemented using structured-concurrency Tasks instead of DispatchWorkItem.
+/// The previous DispatchWorkItem-based variant intermittently failed to execute
+/// under the swift-testing runner (classification task occasionally never fired),
+/// causing ClassificationDedupeTests to time out. A Task-based debounce keeps
+/// scheduling within the cooperative Swift concurrency system while still
+/// allowing cancellation by replacing the pending Task.
 @MainActor
 final class ClassificationDedupeCoordinator {
     private let classificationService: DeviceClassificationService
     private let debounceInterval: TimeInterval
-    private var workItems: [String: DispatchWorkItem] = [:]
+    private var tasks: [String: Task<Void, Never>] = [:]
 
     init(classificationService: DeviceClassificationService, debounceInterval: TimeInterval = 0.05) {
         self.classificationService = classificationService
@@ -35,20 +38,22 @@ final class ClassificationDedupeCoordinator {
     }
 
     func enqueue(key: String) {
-        if let existing = workItems[key] { existing.cancel() }
-        let item = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                do {
-                    try await self.classificationService.applyClassification(for: key)
-                } catch {
-                    // Intentionally ignore errors; classification is best-effort
-                }
+        tasks[key]?.cancel()
+        let intervalNs = UInt64(debounceInterval * 1_000_000_000)
+        tasks[key] = Task { [weak self] in
+            // Delay outside MainActor; hop back only for classification
+            try? await Task.sleep(nanoseconds: intervalNs)
+            guard !Task.isCancelled, let self else { return }
+            do {
+                try await self.classificationService.applyClassification(for: key)
+            } catch {
+                // Intentionally ignore errors; classification is best-effort
+            }
+            // Cleanup after execution to avoid unbounded dictionary growth
+            await MainActor.run { [weak self] in
+                self?.tasks[key] = nil
             }
         }
-        workItems[key] = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + debounceInterval, execute: item)
     }
 }
 
