@@ -39,8 +39,8 @@ Scope: Hardening, performance, concurrency, test coverage, developer experience.
 | BJS-15 | Performance baseline tests                      | P2 | pending     |       | -           |         |
 | BJS-16 | ContentView modularization                      | P2 | pending     |       | -           |         |
 | BJS-17 | Precomputed service pills cache                 | P3 | done        |       | 2025-09-15  | Synchronous cached compiler (hits/misses) |
-| BJS-18 | Async method renaming cleanup                   | P3 | pending     |       | -           | After BJS-10 |
-| BJS-19 | Sendable & isolation audit                      | P3 | pending     |       | -           |         |
+| BJS-18 | Async method renaming cleanup                   | P3 | done        |       | 2025-09-15  | Removed redundant Async suffix methods; unified sync/async usage |
+| BJS-19 | Sendable & isolation audit                      | P3 | in_progress |       | 2025-09-16  | ARPCache + SnapshotIO + @MainActor Bonjour/Logging; remaining cleanup tests pending |
 | BJS-20 | ARP capability state surface                    | P2 | pending     |       | -           |         |
 | BJS-21 | Network profile + iCloud sync info              | P3 | pending     |       | -           |         |
 | BJS-22 | Metrics actor                                   | P2 | pending     |       | -           | After BJS-7 |

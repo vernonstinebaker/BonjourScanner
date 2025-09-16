@@ -7,11 +7,12 @@
 
 import Foundation
 
+@MainActor
 class BonjourService: NSObject, NetServiceDelegate {
     private var deviceStore: DeviceStore!
     private let logger: LoggingService.Logger
     private let loggingCoordinator: LoggingCoordinator
-    private let browser: BonjourBrowser
+    private let browserHandle: BonjourBrowserHandle
     private var eventsTask: Task<Void, Never>?
 
     // Deduplication for resolves
@@ -27,10 +28,11 @@ class BonjourService: NSObject, NetServiceDelegate {
 
     init(logger: LoggingService.Logger,
           loggingCoordinator: LoggingCoordinator,
-          browser: BonjourBrowser) {
+          browser: BonjourBrowser) { // keep param for existing call sites, convert to handle
+        self.browserHandle = browser.makeHandle()
         self.logger = logger
         self.loggingCoordinator = loggingCoordinator
-        self.browser = browser
+
 
         super.init()
     }
@@ -49,12 +51,12 @@ class BonjourService: NSObject, NetServiceDelegate {
             return
         }
         loggingCoordinator.log("🚀 Starting Bonjour service discovery (BonjourBrowser)", level: .info)
-        browser.start()
+        browserHandle.start()
         // Listen to browser events and resolve services as they arrive
         eventsTask?.cancel()
         eventsTask = Task { [weak self] in
             guard let self = self else { return }
-            for await event in self.browser.events() {
+            for await event in self.browserHandle.events() {
                 switch event {
                 case let .found(name, type, domain):
                     // Deduplicate frequent or concurrent resolves
@@ -82,7 +84,7 @@ class BonjourService: NSObject, NetServiceDelegate {
     /// Stops Bonjour service discovery
     func stopDiscovery() {
         isPaused = true
-        browser.stop()
+        browserHandle.stop()
         eventsTask?.cancel()
         eventsTask = nil
         loggingCoordinator.log("🛑 Stopped Bonjour service discovery", level: .info)

@@ -4,6 +4,7 @@
 import Foundation
 
 /// Coordinates logging operations between the logging service and UI updates
+@MainActor
 class LoggingCoordinator {
     private let logger: LoggingService.Logger
     private var debugLog: [String] = []

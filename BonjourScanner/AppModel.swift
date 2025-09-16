@@ -27,6 +27,7 @@ class AppModel: ObservableObject {
     let arpService: ARPService
     let bonjourService: BonjourService
     let snapshotStore: DeviceSnapshotStore.Store
+    private let snapshotIO: DeviceSnapshotStore.Store.IO
 
     private var cancellables = Set<AnyCancellable>()
 
@@ -54,6 +55,7 @@ class AppModel: ObservableObject {
         self.arpService = arpService ?? ARPService()
         self.classificationService = DeviceClassificationService(repository: nil)
         self.snapshotStore = DeviceSnapshotStore.Store()
+        self.snapshotIO = snapshotStore.makeIOActor()
 
         // Store
         self.deviceStore = DeviceStore(
@@ -146,12 +148,12 @@ class AppModel: ObservableObject {
         // Save to iCloud KV
         kvStore.saveDevices(currentDevices)
         // Also save to local snapshot as fallback (off-main)
-        Task.detached(priority: .utility) { [snapshotStore, loggingCoordinator] in
+        Task(priority: .utility) { [snapshotIO, loggingCoordinator] in
             do {
-                try await snapshotStore.saveAsync(devices: currentDevices, metadata: ["savedAt": ISO8601DateFormatter().string(from: Date())])
-                await MainActor.run { loggingCoordinator.log("✅ Saved local snapshot with \(currentDevices.count) devices", level: .info) }
+                try await snapshotIO.save(devices: currentDevices, metadata: ["savedAt": ISO8601DateFormatter().string(from: Date())])
+                loggingCoordinator.log("✅ Saved local snapshot with \(currentDevices.count) devices", level: .info)
             } catch {
-                await MainActor.run { loggingCoordinator.log("⚠️ Failed to save local snapshot: \(error.localizedDescription)", level: .warn) }
+                loggingCoordinator.log("⚠️ Failed to save local snapshot: \(error.localizedDescription)", level: .warn)
             }
         }
         loggingCoordinator.log("✅ Successfully saved \(currentDevices.count) devices to offline storage", level: .info)
@@ -195,7 +197,7 @@ class AppModel: ObservableObject {
     private func detectAndSetNetwork() async {
         loggingCoordinator.log("🌐 Detecting current network for KV store", level: .debug)
         do {
-            if let primaryIP = try arpService.getLocalIP(), let network = getNetworkFromIP(primaryIP) {
+            if let primaryIP = try await arpService.getLocalIPAsync(), let network = getNetworkFromIP(primaryIP) {
                 kvStore.setNetwork(network)
                 loggingCoordinator.log("✅ Network detected and set: \(network)", level: .info)
             } else {
@@ -228,7 +230,7 @@ class AppModel: ObservableObject {
 
         if !loadedFromCloud {
             do {
-                if let localDevices = try await snapshotStore.loadAsync() {
+                if let localDevices = try await snapshotIO.load() {
                     loggingCoordinator.log("📦 Loaded \(localDevices.count) devices from local snapshot", level: .info)
                     deviceStore.mergeOfflineDevices(localDevices)
                 } else {
@@ -273,8 +275,10 @@ class AppModel: ObservableObject {
         loggingCoordinator.log("🌐 Starting subnet ARP scanning", level: .info)
         do {
             // Async API to avoid blocking main
-            let subnetIPs = try await arpService.scanLocalSubnetAsync()
-            loggingCoordinator.log("📡 Scanning \(subnetIPs.count) IPs in subnet", level: .debug)
+            // Use async subnet enumeration to avoid blocking the main actor
+            guard let localIP = try await arpService.getLocalIPAsync() else { throw BonjourScannerError.networkInterfaceNotFound }
+            let subnetIPs = try await arpService.calculateSubnetIPsAsync(from: localIP)
+            loggingCoordinator.log("📡 (Async) Scanning \(subnetIPs.count) IPs in subnet", level: .debug)
 
             let batchSize = 10
             let maxBatches = 5

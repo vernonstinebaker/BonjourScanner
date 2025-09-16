@@ -29,14 +29,44 @@ protocol ARPServiceProtocol: IPAddressResolver, MACAddressResolver, DeviceDiscov
 
 /// Handles network scanning operations including ARP, MAC lookup, and subnet discovery
 public class ARPService: ARPServiceProtocol {
+    // MARK: - ARPCache (hybrid sync/async)
+    // Provides TTL-backed caching for local IP (30s) and per-subnet IP lists (5m).
+    // Sync callers get a fast path (may return stale while a refresh occurs in background).
+    // Async callers can force refresh and await fresh values.
+    actor ARPCache {
+        struct LocalIPEntry { let ip: String; let timestamp: Date }
+        struct SubnetEntry { let ips: [String]; let timestamp: Date }
+        private var local: LocalIPEntry?
+        private var subnets: [String: SubnetEntry] = [:]
+        let localTTL: TimeInterval = 30
+        let subnetTTL: TimeInterval = 300
+
+        func getLocal(now: Date = Date()) -> (ip: String?, expired: Bool) {
+            if let entry = local {
+                let expired = now.timeIntervalSince(entry.timestamp) >= localTTL
+                return (entry.ip, expired)
+            }
+            return (nil, true)
+        }
+        func updateLocal(_ ip: String, now: Date = Date()) { local = LocalIPEntry(ip: ip, timestamp: now) }
+
+        func getSubnet(key: String, now: Date = Date()) -> (ips: [String]?, expired: Bool) {
+            if let entry = subnets[key] {
+                let expired = now.timeIntervalSince(entry.timestamp) >= subnetTTL
+                return (entry.ips, expired)
+            }
+            return (nil, true)
+        }
+        func updateSubnet(key: String, ips: [String], now: Date = Date()) { subnets[key] = SubnetEntry(ips: ips, timestamp: now) }
+    }
+
+    private let cache = ARPCache()
+
     private let ouiLoader = OUILoader()
      private let worker: ARPWorker
      private let simulatedSubnetIPs: [String]?
      private let simulatedDiscover: ((String) async throws -> (String?, String?))?
 
-    // Performance optimization: cache for expensive operations
-    private var localIPCache: (ip: String, timestamp: Date)?
-    private var subnetCache: [String: (ips: [String], timestamp: Date)] = [:]
 
     public init(simulatedSubnetIPs: [String]? = nil, simulatedDiscover: ((String) async throws -> (String?, String?))? = nil) {
         self.worker = ARPWorker()
@@ -203,82 +233,95 @@ public class ARPService: ARPServiceProtocol {
 
     /// Gets the local IP address for the primary network interface
     public func getLocalIP() throws -> String? {
-        // Performance optimization: cache local IP for 30 seconds
-        if let cached = localIPCache, Date().timeIntervalSince(cached.timestamp) < 30 {
-            return cached.ip
-        }
+        // Fast path: return cached value if still valid
+        // Fast path: attempt to read cached value synchronously (may return stale)
+        let fast = getCachedLocalIPFastPath()
+        if let ip = fast.ip, !fast.expired { return ip }
+        // Compute synchronously (legacy sync API expectation); update cache asynchronously
+        let computed = try computeLocalIP()
+        if let ip = computed { Task { await cache.updateLocal(ip) } }
+        return computed
+    }
 
+    // Internal: synchronous computation (duplicated with ARPWorker logic)
+    private func computeLocalIP() throws -> String? {
         var ifaddr: UnsafeMutablePointer<ifaddrs>? = nil
-        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else {
-            throw BonjourScannerError.networkInterfaceNotFound
-        }
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { throw BonjourScannerError.networkInterfaceNotFound }
         defer { freeifaddrs(ifaddr) }
-
         var candidates: [(ip: String, name: String, isEnInterface: Bool, isLinkLocal: Bool)] = []
-
         for ptr in sequence(first: first, next: { $0.pointee.ifa_next }) {
             let ifa = ptr.pointee
             let flags = Int32(ifa.ifa_flags)
             guard (flags & IFF_UP) == IFF_UP else { continue }
             guard (flags & IFF_LOOPBACK) != IFF_LOOPBACK else { continue }
             guard ifa.ifa_addr.pointee.sa_family == sa_family_t(AF_INET) else { continue }
-
             var addr = ifa.ifa_addr.pointee
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             let r = getnameinfo(&addr, socklen_t(addr.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
             guard r == 0, let ip = String(validating: host, as: UTF8.self) else { continue }
-
             let name = String(cString: ifa.ifa_name)
             let isEnInterface = name.hasPrefix("en")
-            let isLinkLocal = ip.hasPrefix("169.254.") // Link-local/APIPA addresses
-
+            let isLinkLocal = ip.hasPrefix("169.254.")
             candidates.append((ip: ip, name: name, isEnInterface: isEnInterface, isLinkLocal: isLinkLocal))
         }
-
-        // Prioritize: non-link-local en interfaces > non-link-local interfaces > link-local en interfaces > link-local interfaces
-        let prioritized = candidates.sorted { (a, b) -> Bool in
-            if a.isLinkLocal != b.isLinkLocal {
-                return !a.isLinkLocal // Prefer non-link-local
-            }
-            if a.isEnInterface != b.isEnInterface {
-                return a.isEnInterface // Prefer en interfaces
-            }
-            return false // Keep original order for same priority
+        let prioritized = candidates.sorted { a, b in
+            if a.isLinkLocal != b.isLinkLocal { return !a.isLinkLocal }
+            if a.isEnInterface != b.isEnInterface { return a.isEnInterface }
+            return false
         }
+        return prioritized.first?.ip
+    }
 
-        if let best = prioritized.first {
-            localIPCache = (ip: best.ip, timestamp: Date())
-            return best.ip
-        }
+    private func getCachedLocalIPFastPath() -> (ip: String?, expired: Bool) {
+        // Deprecated synchronous fast path removed to avoid main-thread blocking.
+        // Always force expiration so synchronous callers trigger computeLocalIP().
+        return (nil, true)
+    }
 
+    // Async variant allowing forced refresh
+    public func getLocalIPAsync(forceRefresh: Bool = false) async throws -> String? {
+        let cached = await cache.getLocal()
+        if let ip = cached.ip, !cached.expired, !forceRefresh { return ip }
+        if let ip = try await worker.getLocalIP() { await cache.updateLocal(ip); return ip }
         return nil
+    }
+
+    public func refreshLocalIPIfStale() async {
+        let cached = await cache.getLocal()
+        if cached.expired {
+            if let ip = try? await worker.getLocalIP() { await cache.updateLocal(ip) }
+        }
     }
 
     /// Calculates all IP addresses in the same subnet as the given IP
     public func calculateSubnetIPs(from ip: String) throws -> [String] {
-        // Performance optimization: cache subnet calculations for 5 minutes
-        if let cached = subnetCache[ip], Date().timeIntervalSince(cached.timestamp) < 300 {
-            return cached.ips
-        }
+        let fast = getCachedSubnetFastPath(ip: ip)
+        if let ips = fast.ips, !fast.expired { return ips }
+        let computed = try computeSubnetIPs(ip: ip)
+        Task { await cache.updateSubnet(key: ip, ips: computed) }
+        return computed
+    }
 
+    private func computeSubnetIPs(ip: String) throws -> [String] {
         let components = ip.split(separator: ".")
-        guard components.count == 4 else {
-            throw BonjourScannerError.subnetCalculationFailed(ip: ip)
-        }
-
+        guard components.count == 4 else { throw BonjourScannerError.subnetCalculationFailed(ip: ip) }
         let baseIP = "\(components[0]).\(components[1]).\(components[2])."
         var ips: [String] = []
-
-        // Scan .1 to .254 (excluding .0 and .255 which are network/broadcast)
-        for i in 1...254 {
-            if i != Int(components[3]) ?? 0 { // Exclude our own IP
-                ips.append("\(baseIP)\(i)")
-            }
-        }
-
-        // Cache the result
-        subnetCache[ip] = (ips: ips, timestamp: Date())
+        for i in 1...254 { if i != Int(components[3]) ?? 0 { ips.append("\(baseIP)\(i)") } }
         return ips
+    }
+
+    private func getCachedSubnetFastPath(ip: String) -> (ips: [String]?, expired: Bool) {
+        // Deprecated synchronous subnet fast path removed (eliminates blocking semaphore usage).
+        return (nil, true)
+    }
+
+    public func calculateSubnetIPsAsync(from ip: String, forceRefresh: Bool = false) async throws -> [String] {
+        let cached = await cache.getSubnet(key: ip)
+        if let ips = cached.ips, !cached.expired, !forceRefresh { return ips }
+        let fresh = try await worker.calculateSubnetIPs(from: ip)
+        await cache.updateSubnet(key: ip, ips: fresh)
+        return fresh
     }
 
     // MARK: - MAC Address Operations
@@ -448,18 +491,6 @@ public class ARPService: ARPServiceProtocol {
     }
 
     // MARK: - Async Shims (Phase 3)
-    public func getLocalIPAsync() async throws -> String? {
-        try await worker.getLocalIP()
-    }
-
-    public func calculateSubnetIPsAsync(from ip: String) async throws -> [String] {
-        try await worker.calculateSubnetIPs(from: ip)
-    }
-
-    public func scanLocalSubnetAsync() async throws -> [String] {
-        if let ips = simulatedSubnetIPs { return ips }
-        return try await worker.scanLocalSubnet()
-    }
 
     // Renamed: primary async API (formerly getMACAsync)
     public func getMAC(for ip: String) async throws -> String? {

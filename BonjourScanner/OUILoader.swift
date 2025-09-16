@@ -1,8 +1,9 @@
-import Foundation
+@preconcurrency import Foundation
 
 /// Provides OUI (Organizationally Unique Identifier) database loading and vendor lookup functionality.
 /// Parses oui.csv file and provides thread-safe access to vendor information.
-final class OUILoader {
+/// Concurrency: internal mutable state (`ouiDict`) is protected by a private serial DispatchQueue.
+final class OUILoader: @unchecked Sendable {
     private var ouiDict: [String: String] = [:]
     private let queue = DispatchQueue(label: "OUILoader.queue") // Serial queue for thread safety
 
@@ -132,8 +133,8 @@ final class OUILoader {
         var vendor: String?
 
         // Use serial queue for thread-safe access
-        queue.sync {
-            vendor = ouiDict[oui]
+        queue.sync { [localDict = self.ouiDict] in
+            vendor = localDict[oui]
         }
 
         return vendor

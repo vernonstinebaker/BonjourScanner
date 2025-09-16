@@ -2,26 +2,26 @@
 import Foundation
 
 /// Minimal Bonjour event type for stream-based discovery
-public enum BonjourEvent: Equatable {
+public enum BonjourEvent: Equatable, Sendable {
     case found(name: String, type: String, domain: String)
     case removed(name: String, type: String, domain: String)
     case error(message: String)
 }
 
-/// Minimal browser that exposes an AsyncStream of BonjourEvent.
-/// Stream-first and testable; system NetServiceBrowser wiring can be disabled for tests.
+/// Main-actor isolated Bonjour browser exposing an AsyncStream of events.
+/// NetServiceBrowser objects must be created and used on the main thread / main runloop.
+@MainActor
 public final class BonjourBrowser: NSObject, NetServiceBrowserDelegate {
     public typealias Event = BonjourEvent
 
+    // Stream + continuation
     private let stream: AsyncStream<Event>
     private var continuation: AsyncStream<Event>.Continuation?
 
-    // Feature flag: allow tests to disable spawning real NetServiceBrowser instances
-    private let enableSystemBrowsing: Bool
-
-    // Active browsers and state
+    // Browsing state
     private var serviceBrowsers: [String: NetServiceBrowser] = [:]
     private var started = false
+    private let enableSystemBrowsing: Bool
 
     // Common service types to browse when started
     private let commonServiceTypes: [String] = [
@@ -37,21 +37,19 @@ public final class BonjourBrowser: NSObject, NetServiceBrowserDelegate {
         self.enableSystemBrowsing = enableSystemBrowsing
         var localContinuation: AsyncStream<Event>.Continuation?
         self.stream = AsyncStream<Event> { continuation in
-            continuation.onTermination = { _ in }
             localContinuation = continuation
         }
-        self.continuation = localContinuation
         super.init()
+        self.continuation = localContinuation
     }
 
-    /// Legacy test compatibility initializer retained (flag now honored)
-
-    /// Returns the event stream for consumers
-    public func events() -> AsyncStream<Event> { stream }
+    /// Returns the event stream for consumers.
+    /// Marked nonisolated so iteration can occur off the main actor.
+    nonisolated public func events() -> AsyncStream<Event> { stream }
 
     // MARK: - Control
     public func start(domain: String = "local.") {
-        if started { return }
+        guard !started else { return }
         started = true
         guard enableSystemBrowsing else { return }
         for type in commonServiceTypes {
@@ -64,7 +62,7 @@ public final class BonjourBrowser: NSObject, NetServiceBrowserDelegate {
     }
 
     public func stop() {
-        if !started { return }
+        guard started else { return }
         started = false
         serviceBrowsers.values.forEach { $0.stop() }
         serviceBrowsers.removeAll()
@@ -89,18 +87,46 @@ public final class BonjourBrowser: NSObject, NetServiceBrowserDelegate {
     }
 
     // MARK: - Test hooks
-    /// Emits a found event (used by tests; in production wired from NetServiceBrowser delegate callbacks)
     public func testEmitFound(name: String, type: String, domain: String) {
         continuation?.yield(.found(name: name, type: type, domain: domain))
     }
 
-    /// Emits a removed event (used by tests; in production wired from NetServiceBrowser delegate callbacks)
     public func testEmitRemoved(name: String, type: String, domain: String) {
         continuation?.yield(.removed(name: name, type: type, domain: domain))
     }
 
-    /// Emits an error event (used by tests; in production wired from delegate)
     public func testEmitError(_ message: String) {
         continuation?.yield(.error(message: message))
+    }
+}
+
+// MARK: - Lightweight Sendable handle
+public struct BonjourBrowserHandle: Sendable {
+    private let _start: @Sendable (_ domain: String) -> Void
+    private let _stop: @Sendable () -> Void
+    private let _events: @Sendable () -> AsyncStream<BonjourEvent>
+
+    init(start: @escaping @Sendable (_ domain: String) -> Void,
+         stop: @escaping @Sendable () -> Void,
+         events: @escaping @Sendable () -> AsyncStream<BonjourEvent>) {
+        self._start = start
+        self._stop = stop
+        self._events = events
+    }
+
+    public func start(domain: String = "local.") { _start(domain) }
+    public func stop() { _stop() }
+    public func events() -> AsyncStream<BonjourEvent> { _events() }
+}
+
+public extension BonjourBrowser {
+    func makeHandle() -> BonjourBrowserHandle {
+        BonjourBrowserHandle(start: { domain in
+            Task { @MainActor [weak self] in self?.start(domain: domain) }
+        }, stop: {
+            Task { @MainActor [weak self] in self?.stop() }
+        }, events: { [stream = self.events()] in
+            stream
+        })
     }
 }
