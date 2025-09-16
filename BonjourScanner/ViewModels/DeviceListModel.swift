@@ -1,19 +1,20 @@
 import Foundation
+import BonjourCore
 
-struct DeviceListModel {
+public struct DeviceListModel {
     let devices: [String: Device]
     let searchText: String
     let selectedDeviceType: String?
     let selectedVendor: String?
 
-    init(devices: [String: Device], searchText: String, selectedDeviceType: String?, selectedVendor: String?) {
+    public init(devices: [String: Device], searchText: String, selectedDeviceType: String?, selectedVendor: String?) {
         self.devices = devices
         self.searchText = searchText
         self.selectedDeviceType = selectedDeviceType
         self.selectedVendor = selectedVendor
     }
 
-    var filteredDevices: [String: Device] {
+    public var filteredDevices: [String: Device] {
         var result = devices
         if !searchText.isEmpty {
             let query = searchText.lowercased()
@@ -40,7 +41,7 @@ struct DeviceListModel {
         return result
     }
 
-    var filteredKeys: [String] {
+    public var filteredKeys: [String] {
         Array(filteredDevices.keys).sorted { k1, k2 in
             guard let d1 = filteredDevices[k1], let d2 = filteredDevices[k2] else { return false }
             let ip1 = IPHeuristics.bestDisplayIP(d1.ips) ?? ""
@@ -49,12 +50,12 @@ struct DeviceListModel {
         }
     }
 
-    var availableDeviceTypes: [String] { Set(devices.values.compactMap { $0.deviceType }).sorted() }
-    var availableVendors: [String] { Set(devices.values.compactMap { $0.vendor }).sorted() }
+    public var availableDeviceTypes: [String] { Set(devices.values.compactMap { $0.deviceType }).sorted() }
+    public var availableVendors: [String] { Set(devices.values.compactMap { $0.vendor }).sorted() }
 
-    var deviceCount: Int { devices.count }
-    var onlineCount: Int { devices.values.filter { $0.isOnline }.count }
-    var serviceCount: Int {
+    public var deviceCount: Int { devices.count }
+    public var onlineCount: Int { devices.values.filter { $0.isOnline }.count }
+    public var serviceCount: Int {
         devices.values.reduce(0) { partial, device in
             partial + Set(device.services.map { $0.displayName }).count
         }
