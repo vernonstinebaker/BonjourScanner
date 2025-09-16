@@ -1,7 +1,37 @@
-# Test logs
+# Swift / Xcode build artifacts
+build/
+.build/
+DerivedData/
+
+# SwiftPM metadata (can be regenerated)
+.swiftpm/
+
+# Test & result bundles
+*.xcresult
+
+# Xcode user data (keep shared schemes only)
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+xcuserdata/
+*.xcuserstate
+
+# Logs (build & test runs)
+*_tests*.log
+*tests_*.log
+*build*.log
+*_tests*.txt
+*build*.txt
+ios_*.log
+macos_*.log
+device_list_tests*.log
+build_output.txt
+test_output.txt
+
+# OS junk
+.DS_Store
+
+# Existing explicit (kept for clarity)
 ios_tests.log
 macos_tests.log
-
-# Build logs
 ios_build_output.log
 macos_build_output.log
