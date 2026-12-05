@@ -35,3 +35,7 @@ ios_tests.log
 macos_tests.log
 ios_build_output.log
 macos_build_output.log
+
+# Local signing file — machine-wide, symlinked here; never commit it
+Local.xcconfig
+**/Local.xcconfig
