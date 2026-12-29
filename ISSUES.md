@@ -18,3 +18,27 @@ Tracking bugs, visual flaws, accessibility gaps, and polish items discovered acr
 - **[A11Y-R1-09]** White text on luminous Dark-mode emerald (`#10D995`) selected pill had suboptimal contrast -> added adaptive `AppTheme.onAccent` (dark ink in Dark mode, white ink in Light mode).
 - **[UX-R1-10]** iOS 27 floating glass search bar overlapped bottom of scrolled device cards -> added `.padding(.bottom, isCompact ? 80 : 12)` on iOS list scroll content.
 - **[QA-R1-11]** Added `--demo-appearance light|dark` and `--demo-settings [general|diagnostics|storage|about]` launch args for deterministic Light/Dark/Settings/About screenshot verification without modifying host appearance.
+
+## Round 2 — 2026-12-29
+- Verified `make lint` (0/46 violations, 0/46 format diffs), `swift test` (61/61 pass), macOS & iOS Release builds (0 Swift warnings), `CODESIGN OK`, version `2026.12.29 (2026122903, 0ddc91e)`.
+- Inspected Round 2 `ios-main-light.png` and `ios-main-dark.png`: `Media Remote` label, orange `DEMO` badge, uniform filter pills, and dark-mode `All` pill contrast all verified.
+- **[BUG-R2-01]** A/B test proved calling `NSApp?.appearance` in `App.init()` / `.preferredColorScheme` on macOS prevented `WindowGroup` from creating a window (`0` content windows). Fixed by applying `NSApp.appearance` only inside `.task`/`.onAppear`.
+- **[QA-R2-02]** `ipad-main-dark.png` captured the iPad Home Screen before launch finished and revealed the missing AppIcon.
+
+## Round 3 — Apple Designer Critique (10 Weakest Details)
+1. Blank AppIcon on iOS/iPadOS/macOS -> **Fixed:** generated crisp emerald-radar `AppIcon.appiconset` (iOS light/dark/tinted 1024px + macOS 16–1024px).
+2. Secondary IP addresses hidden on device cards -> **Fixed:** added `+N` IP count badge on `DeviceCardView`.
+3. `DeviceDetailHeaderView` showed bare MAC with no label or copy action -> **Fixed:** added `MAC` micro-label + copy button with checkmark feedback.
+4. `DeviceCardView` lacked hover feedback on macOS -> **Fixed:** subtle accent hover border on unselected cards.
+5. `DeviceDetailIPsSection` copy button gave no confirmation -> **Fixed:** emerald checkmark for 1.2s after copy.
+6. `SettingsDiagnosticsSection` `Copy Logs` gave no confirmation -> **Fixed:** `Copied` label + checkmark for 1.2s.
+7. `DeviceDetailDiscoverySection` `Last Seen` showed only absolute timestamp -> **Fixed:** appended relative age (e.g., `2 min ago`).
+8. `macOS` state restoration after force-kill suppressed window reopen -> capture harness uses `open -F` + `osascript quit`.
+9. `iPad Pro 13-inch` capture waited only 3s after boot -> capture harness now waits until app foregrounds before shooting.
+10. Compact iPhone floating search bar sits close to scrolled bottom card -> verified `.padding(.bottom, 80)` ensures full scroll clearance.
+
+## Round 4 — First-Time User Critique & Polish — 2026-12-29
+- **[BUG-R3-01]** `loadSyntheticFixtures` / `enableEmptyDemoMode` called `cancelSubnetScan()` / `stopDiscovery()`, whose async log entries overwrote the 7 synthetic sample logs in Diagnostics -> removed redundant cancel/stop calls before starting demo mode and added `LoggingService.Logger.replaceLogs(_:)` so `setDebugLogs` keeps UI and logger actor in sync.
+- **[BUG-R3-02]** macOS Settings sidebar `VERSION` footer truncated the full stamp (`2026.12.29 (2026122904, 33a7…`) -> switched sidebar footer to concise `YYYY.M.D · <commit>` with full stamp `.help(...)` tooltip (full stamp remains prominently displayed inside About).
+- **[BUG-R3-03]** `DeviceDetailServicesSection` rendered `AirPlay :7,000` with a locale comma because `Text(":\(service.port)")` uses `LocalizedStringKey` interpolation -> changed to `Text(verbatim: ":\(service.port)")`.
+- **[QA-R3-04]** `ipad-main-dark.png` showed the Home Screen during cold boot (revealed the new emerald-radar AppIcon renders cleanly on both Home Screen and Dock!). Recapturing with a post-launch wait so the actual iPad `NavigationSplitView` is verified.

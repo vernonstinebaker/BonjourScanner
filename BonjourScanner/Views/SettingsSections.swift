@@ -36,6 +36,7 @@ struct SettingsGeneralSection: View {
 struct SettingsDiagnosticsSection: View {
     @Environment(AppModel.self) private var appModel
     @Binding var loggingEnabled: Bool
+    @State private var didCopyLogs = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -71,7 +72,10 @@ struct SettingsDiagnosticsSection: View {
                         .buttonStyle(SettingsActionButtonStyle())
 
                         Button(action: copyLogs) {
-                            Label("Copy Logs", systemImage: "doc.on.doc")
+                            Label(
+                                didCopyLogs ? "Copied" : "Copy Logs",
+                                systemImage: didCopyLogs ? "checkmark" : "doc.on.doc"
+                            )
                         }
                         .buttonStyle(SettingsActionButtonStyle())
                         .disabled(appModel.debugLog.isEmpty)
@@ -130,6 +134,11 @@ struct SettingsDiagnosticsSection: View {
         #else
             UIPasteboard.general.string = joined
         #endif
+        didCopyLogs = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            didCopyLogs = false
+        }
     }
 }
 

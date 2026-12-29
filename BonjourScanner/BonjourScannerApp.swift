@@ -23,16 +23,12 @@ struct BonjourScannerApp: App {
         return args.contains("--demo-empty") || env["BONJOURSCANNER_DEMO_EMPTY"] == "1"
     }
 
-    private var demoColorScheme: ColorScheme? {
+    private var demoAppearanceName: String? {
         let args = ProcessInfo.processInfo.arguments
-        guard let index = args.firstIndex(of: "--demo-appearance"), index + 1 < args.count else {
-            return nil
-        }
-        switch args[index + 1].lowercased() {
-        case "light": return .light
-        case "dark": return .dark
-        default: return nil
-        }
+        let env = ProcessInfo.processInfo.environment
+        if args.contains("--demo-dark") { return "dark" }
+        if args.contains("--demo-light") { return "light" }
+        return env["BONJOURSCANNER_DEMO_APPEARANCE"]?.lowercased()
     }
 
     @State private var appModel: AppModel
@@ -48,17 +44,6 @@ struct BonjourScannerApp: App {
             && env["BONJOURSCANNER_DEMO_FIXTURES"] != "1"
             && env["BONJOURSCANNER_DEMO_EMPTY"] != "1"
         _appModel = State(initialValue: AppModel(loadFromICloud: loadICloud))
-
-        #if os(macOS)
-            if let index = args.firstIndex(of: "--demo-appearance"), index + 1 < args.count {
-                let mode = args[index + 1].lowercased()
-                if mode == "light" {
-                    NSApp?.appearance = NSAppearance(named: .aqua)
-                } else if mode == "dark" {
-                    NSApp?.appearance = NSAppearance(named: .darkAqua)
-                }
-            }
-        #endif
     }
 
     var body: some Scene {
@@ -68,9 +53,8 @@ struct BonjourScannerApp: App {
             } else {
                 ContentView()
                     .environment(appModel)
-                    .preferredColorScheme(demoColorScheme)
                     .task {
-                        applyDemoAppearanceOnMac()
+                        applyDemoAppearance()
                         if wantsDemoEmpty {
                             appModel.enableEmptyDemoMode()
                         } else if wantsDemoFixtures {
@@ -103,15 +87,19 @@ struct BonjourScannerApp: App {
             Settings {
                 SettingsView()
                     .environment(appModel)
-                    .preferredColorScheme(demoColorScheme)
+                    .onAppear { applyDemoAppearance() }
             }
         #endif
     }
 
-    private func applyDemoAppearanceOnMac() {
+    private func applyDemoAppearance() {
         #if os(macOS)
-            guard let scheme = demoColorScheme else { return }
-            NSApp?.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+            guard let mode = demoAppearanceName else { return }
+            if mode == "dark" {
+                NSApp.appearance = NSAppearance(named: .darkAqua)
+            } else if mode == "light" {
+                NSApp.appearance = NSAppearance(named: .aqua)
+            }
         #endif
     }
 }

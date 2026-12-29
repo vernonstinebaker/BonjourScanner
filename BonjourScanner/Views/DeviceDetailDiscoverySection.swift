@@ -19,7 +19,8 @@ struct DeviceDetailDiscoverySection: View {
                 if let lastSeen = device.lastSeen {
                     detailRow(
                         label: "Last Seen",
-                        value: lastSeen.formatted(date: .abbreviated, time: .shortened)
+                        value: "\(lastSeen.formatted(date: .abbreviated, time: .shortened)) " +
+                            "(\(lastSeen.formatted(.relative(presentation: .named))))"
                     )
                 }
                 if let modelHint = device.modelHint, !modelHint.isEmpty {

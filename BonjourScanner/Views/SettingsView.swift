@@ -82,10 +82,11 @@ struct SettingsView: View {
                         .font(.system(size: 9, weight: .bold))
                         .tracking(0.6)
                         .foregroundStyle(.tertiary)
-                    Text(AppVersion.current.displayString)
+                    Text("\(AppVersion.current.shortVersion) · \(AppVersion.current.gitCommit)")
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                        .help(AppVersion.current.displayString)
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 14)

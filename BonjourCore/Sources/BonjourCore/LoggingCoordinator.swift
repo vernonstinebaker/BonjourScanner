@@ -82,6 +82,7 @@ public class LoggingCoordinator {
         debugLog = logs
         lastUIUpdateTime = Date()
         debugLogUpdateHandler(logs)
+        Task { await logger.replaceLogs(logs) }
     }
 
     /// Clears buffered and persisted debug logs.

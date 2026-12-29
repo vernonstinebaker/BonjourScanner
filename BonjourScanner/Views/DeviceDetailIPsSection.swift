@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DeviceDetailIPsSection: View {
     let viewModel: DeviceDetailViewModel
+    @State private var copiedIP: String?
 
     var body: some View {
         SettingsSectionCard(icon: "network", title: "IP Addresses") {
@@ -24,12 +25,13 @@ struct DeviceDetailIPsSection: View {
                             Button {
                                 copyToPasteboard(ip)
                             } label: {
-                                Image(systemName: "doc.on.doc")
+                                Image(systemName: copiedIP == ip ? "checkmark" : "doc.on.doc")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(copiedIP == ip ? AppTheme.accent : .secondary)
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Copy \(ip)")
+                            .help("Copy \(ip)")
+                            .accessibilityLabel(copiedIP == ip ? "Copied \(ip)" : "Copy \(ip)")
                         }
                         .padding(.vertical, 3)
                     }
@@ -45,5 +47,10 @@ struct DeviceDetailIPsSection: View {
         #else
             UIPasteboard.general.string = value
         #endif
+        copiedIP = value
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            if copiedIP == value { copiedIP = nil }
+        }
     }
 }

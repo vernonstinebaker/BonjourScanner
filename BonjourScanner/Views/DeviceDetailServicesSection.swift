@@ -58,7 +58,7 @@ struct DeviceDetailServicesSection: View {
                                         Text(service.displayName)
                                             .font(.subheadline)
                                         if !service.displayName.contains(":") {
-                                            Text(":\(service.port)")
+                                            Text(verbatim: ":\(service.port)")
                                                 .font(.system(.caption, design: .monospaced))
                                                 .monospacedDigit()
                                                 .foregroundStyle(.secondary)

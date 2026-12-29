@@ -6,6 +6,8 @@ struct DeviceCardView: View {
     let maxVisible: Int
     var isSelected: Bool = false
 
+    @State private var isHovered = false
+
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             ZStack {
@@ -40,6 +42,14 @@ struct DeviceCardView: View {
                             .foregroundStyle(device.isOnline ? AppTheme.accent : .secondary)
                             .lineLimit(1)
                     }
+                    if device.ips.count > 1 {
+                        Text("+\(device.ips.count - 1)")
+                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .foregroundStyle(.secondary)
+                            .background(Capsule().fill(Color.primary.opacity(0.07)))
+                    }
                     if let type = device.deviceType, !type.isEmpty {
                         Text("·")
                             .foregroundStyle(.tertiary)
@@ -63,6 +73,11 @@ struct DeviceCardView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .instrumentCard(cornerRadius: 12, isSelected: isSelected)
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(AppTheme.accent.opacity(isHovered && !isSelected ? 0.25 : 0), lineWidth: 1)
+        )
+        .onHover { isHovered = $0 }
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilitySummary)

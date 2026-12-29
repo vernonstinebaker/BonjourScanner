@@ -6,8 +6,6 @@ public extension AppModel {
 
     func loadSyntheticFixtures(_ sampleDevices: [String: Device], sampleLogs: [String] = []) {
         isDemoMode = true
-        cancelSubnetScan()
-        bonjourService.stopDiscovery()
         deviceStore.clear()
         for (key, device) in sampleDevices.sorted(by: { $0.key < $1.key }) {
             deviceStore.updateDevice(key: key, device: device, classify: false)
@@ -21,8 +19,6 @@ public extension AppModel {
 
     func enableEmptyDemoMode() {
         isDemoMode = true
-        cancelSubnetScan()
-        bonjourService.stopDiscovery()
         deviceStore.clear()
         devices = [:]
         loggingCoordinator.setDebugLogs([

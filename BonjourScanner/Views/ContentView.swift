@@ -236,12 +236,21 @@ private extension ContentView {
 
     func handleDemoSettingsArg() {
         let args = ProcessInfo.processInfo.arguments
-        guard let index = args.firstIndex(of: "--demo-settings") else { return }
-        if index + 1 < args.count {
-            let name = args[index + 1].lowercased()
-            if let matched = SettingsSection.allCases.first(where: { $0.rawValue.lowercased() == name }) {
-                settingsInitialSection = matched
-            }
+        let env = ProcessInfo.processInfo.environment
+        let target: String? = if args.contains("--demo-settings-about") {
+            "about"
+        } else if args.contains("--demo-settings-diagnostics") {
+            "diagnostics"
+        } else if args.contains("--demo-settings-storage") {
+            "storage"
+        } else if args.contains("--demo-settings-general") {
+            "general"
+        } else {
+            env["BONJOURSCANNER_DEMO_SETTINGS"]?.lowercased()
+        }
+        guard let target else { return }
+        if let matched = SettingsSection.allCases.first(where: { $0.rawValue.lowercased() == target }) {
+            settingsInitialSection = matched
         }
         isSettingsPresented = true
     }

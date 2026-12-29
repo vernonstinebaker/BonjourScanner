@@ -74,6 +74,10 @@ public enum LoggingService {
 
         public func getLogs() -> [String] { logs }
 
+        public func replaceLogs(_ newLogs: [String]) {
+            logs = Array(newLogs.suffix(maxSize))
+        }
+
         public func clear() {
             logs.removeAll()
             if let logFileURL {
