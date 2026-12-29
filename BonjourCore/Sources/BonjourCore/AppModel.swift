@@ -26,6 +26,7 @@ public final class AppModel {
     @ObservationIgnored let kvStore: ICloudKeyValueStore
     @ObservationIgnored let arpService: ARPService
     @ObservationIgnored public let bonjourService: BonjourService
+    @ObservationIgnored private let bonjourBrowser: BonjourBrowser
     @ObservationIgnored let snapshotStore: DeviceSnapshotStore.Store
     @ObservationIgnored let snapshotIO: SnapshotFileIO
 
@@ -56,10 +57,12 @@ public final class AppModel {
         )
         classificationService.updateDeviceStore(deviceStore)
 
+        let browser = BonjourBrowser()
+        bonjourBrowser = browser
         bonjourService = BonjourService(
             logger: logger,
             loggingCoordinator: loggingCoordinator,
-            browser: BonjourBrowser()
+            browser: browser
         )
         bonjourService.setDeviceStore(deviceStore)
 

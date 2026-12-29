@@ -8,7 +8,7 @@ private struct ChipColorRule: Sendable {
     let opacity: Double
 }
 
-private let chipColorRules: [ChipColorRule] = [
+nonisolated private let chipColorRules: [ChipColorRule] = [
     .init(prefixes: ["ssh"], red: 176, green: 58, blue: 58, opacity: 1.0),
     .init(prefixes: ["https"], red: 37, green: 99, blue: 175, opacity: 1.0),
     .init(prefixes: ["http"], red: 37, green: 99, blue: 175, opacity: 0.78),
