@@ -201,6 +201,7 @@
         },
       ],
       "build-settings": {
+        "BUNDLE_LOADER": "$(TEST_HOST)",
         "CODE_SIGN_STYLE": "Automatic",
         "CURRENT_PROJECT_VERSION": "1",
         "GENERATE_INFOPLIST_FILE": "YES",
@@ -217,6 +218,9 @@
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "6.0",
         "TARGETED_DEVICE_FAMILY": "1,2,7",
+        "TEST_HOST[sdk=iphoneos*]": "$(BUILT_PRODUCTS_DIR)/BonjourScanner.app/BonjourScanner",
+        "TEST_HOST[sdk=iphonesimulator*]": "$(BUILT_PRODUCTS_DIR)/BonjourScanner.app/BonjourScanner",
+        "TEST_HOST[sdk=macosx*]": "$(BUILT_PRODUCTS_DIR)/BonjourScanner.app/Contents/MacOS/BonjourScanner",
         "XROS_DEPLOYMENT_TARGET": "26.0",
       },
     },

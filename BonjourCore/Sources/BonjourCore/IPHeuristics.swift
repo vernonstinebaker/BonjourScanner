@@ -2,7 +2,7 @@ import Foundation
 
 /// Centralized IP heuristic utilities (BJS-10 groundwork).
 /// Provides consistent selection & sorting priorities for IPv4 addresses.
-public struct IPHeuristics {
+public enum IPHeuristics {
     /// Returns a prioritized list of candidate IPv4 addresses (highest priority first).
     public static func prioritizedIPv4(_ ips: Set<String>) -> [String] {
         let ipv4 = ips.filter { !$0.contains(":") }
@@ -31,7 +31,7 @@ public struct IPHeuristics {
         case ip.hasPrefix("10."): return 2
         case ip.hasPrefix("172."):
             let parts = ip.split(separator: ".")
-            if parts.count >= 2, let second = Int(parts[1]), (16...31).contains(second) { return 2 }
+            if parts.count >= 2, let second = Int(parts[1]), (16 ... 31).contains(second) { return 2 }
             return 1
         case ip.hasPrefix("127."): return 0
         case ip.hasPrefix("169.254."): return 0

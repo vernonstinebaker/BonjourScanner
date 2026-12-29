@@ -17,32 +17,24 @@ public protocol DeviceWriter {
     func clear() async
 }
 
-/// Protocol for device queries
-public protocol DeviceQuery {
-    func getDevices() async -> [String: Device]
-    func getDevice(key: String) async -> Device?
-    func contains(key: String) async -> Bool
-    func findDeviceByIP(_ ip: String) async -> (key: String, device: Device)?
-}
+/// Combined protocol for full repository access
+public protocol DeviceRepositoryProtocol: DeviceReader, DeviceWriter {}
 
-/// Combined protocol for full device repository access
-public protocol DeviceRepositoryProtocol: DeviceReader, DeviceWriter, DeviceQuery {}
-
-public struct DeviceRepository {
+public enum DeviceRepository {
     public actor Repository: DeviceRepositoryProtocol {
         private var devices: [String: Device] = [:]
 
         // Repository-scoped mutation stream (single producer) for downstream consumers
-        nonisolated let mutations: AsyncStream<DeviceMutation>
-        private nonisolated let continuationRef: MutationContinuationRef
-        private struct MutationContinuationRef { let continuation: AsyncStream<DeviceMutation>.Continuation }
+        nonisolated public let mutations: AsyncStream<DeviceMutation>
+        nonisolated private let continuationRef: MutationContinuationRef
+        private struct MutationContinuationRef: Sendable {
+            let continuation: AsyncStream<DeviceMutation>.Continuation
+        }
 
         public init() {
-            var localContinuation: AsyncStream<DeviceMutation>.Continuation!
-            self.mutations = AsyncStream<DeviceMutation> { continuation in
-                localContinuation = continuation
-            }
-            self.continuationRef = MutationContinuationRef(continuation: localContinuation)
+            let (stream, continuation) = AsyncStream.makeStream(of: DeviceMutation.self)
+            mutations = stream
+            continuationRef = MutationContinuationRef(continuation: continuation)
         }
 
         private func emit(_ mutation: DeviceMutation) {
@@ -78,10 +70,8 @@ public struct DeviceRepository {
         }
 
         public func findDeviceByIP(_ ip: String) async -> (key: String, device: Device)? {
-            for (key, device) in devices {
-                if device.ips.contains(ip) {
-                    return (key, device)
-                }
+            for (key, device) in devices where device.ips.contains(ip) {
+                return (key, device)
             }
             return nil
         }

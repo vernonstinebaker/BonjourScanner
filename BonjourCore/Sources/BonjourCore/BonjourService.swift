@@ -9,7 +9,7 @@ import Foundation
 
 @MainActor
 public class BonjourService: NSObject, @MainActor NetServiceDelegate {
-    private var deviceStore: DeviceStore!
+    private var deviceStore: DeviceStore?
     private let logger: LoggingService.Logger
     private let loggingCoordinator: LoggingCoordinator
     private let browserHandle: BonjourBrowserHandle
@@ -20,19 +20,20 @@ public class BonjourService: NSObject, @MainActor NetServiceDelegate {
     private var recentResolves: [String: Date] = [:]
     private let resolveCooldown: TimeInterval = 10
 
-    // Bonjour discovery components (legacy removed)
+    /// Bonjour discovery components (legacy removed)
     private var resolvingServices: Set<NetService> = []
 
-    // State management
+    /// State management
     private var isPaused: Bool = false
 
-    public init(logger: LoggingService.Logger,
-          loggingCoordinator: LoggingCoordinator,
-          browser: BonjourBrowser) { // keep param for existing call sites, convert to handle
-        self.browserHandle = browser.makeHandle()
+    public init(
+        logger: LoggingService.Logger,
+        loggingCoordinator: LoggingCoordinator,
+        browser: BonjourBrowser
+    ) { // keep param for existing call sites, convert to handle
+        browserHandle = browser.makeHandle()
         self.logger = logger
         self.loggingCoordinator = loggingCoordinator
-
 
         super.init()
     }
@@ -55,27 +56,27 @@ public class BonjourService: NSObject, @MainActor NetServiceDelegate {
         // Listen to browser events and resolve services as they arrive
         eventsTask?.cancel()
         eventsTask = Task { [weak self] in
-            guard let self = self else { return }
-            for await event in self.browserHandle.events() {
+            guard let self else { return }
+            for await event in browserHandle.events() {
                 switch event {
                 case let .found(name, type, domain):
                     // Deduplicate frequent or concurrent resolves
-                    self.pruneRecentResolves()
-                    let key = self.serviceKey(name: name, type: type, domain: domain)
-                    guard !self.inFlightResolveKeys.contains(key), self.recentResolves[key] == nil else {
-                        self.loggingCoordinator.log("⏭️ Skip duplicate resolve for \(name) (\(type))", level: .debug)
+                    pruneRecentResolves()
+                    let key = serviceKey(name: name, type: type, domain: domain)
+                    guard !inFlightResolveKeys.contains(key), recentResolves[key] == nil else {
+                        loggingCoordinator.log("⏭️ Skip duplicate resolve for \(name) (\(type))", level: .debug)
                         continue
                     }
-                    self.inFlightResolveKeys.insert(key)
+                    inFlightResolveKeys.insert(key)
                     let service = NetService(domain: domain, type: type, name: name)
                     service.delegate = self
-                    self.resolvingServices.insert(service)
+                    resolvingServices.insert(service)
                     service.resolve(withTimeout: 5.0)
-                    self.loggingCoordinator.log("🔍 Found service instance: \(name) (\(type)) - Resolving...", level: .debug)
+                    loggingCoordinator.log("🔍 Found service instance: \(name) (\(type)) - Resolving...", level: .debug)
                 case let .removed(name, type, _):
-                    self.loggingCoordinator.log("❌ Service removed: \(name) (\(type))", level: .info)
+                    loggingCoordinator.log("❌ Service removed: \(name) (\(type))", level: .info)
                 case let .error(message):
-                    self.loggingCoordinator.log("⚠️ Browser error: \(message)", level: .warn)
+                    loggingCoordinator.log("⚠️ Browser error: \(message)", level: .warn)
                 }
             }
         }
@@ -98,8 +99,13 @@ public class BonjourService: NSObject, @MainActor NetServiceDelegate {
     }
 
     // MARK: - Helpers
+
     private func serviceKey(name: String, type: String, domain: String) -> String { "\(name)|\(type)|\(domain)" }
-    private func serviceKey(_ service: NetService) -> String { serviceKey(name: service.name, type: service.type, domain: service.domain.isEmpty ? "local." : service.domain) }
+    private func serviceKey(_ service: NetService) -> String { serviceKey(
+        name: service.name,
+        type: service.type,
+        domain: service.domain.isEmpty ? "local." : service.domain
+    ) }
     private func pruneRecentResolves() {
         let cutoff = Date().addingTimeInterval(-resolveCooldown)
         recentResolves = recentResolves.filter { $0.value >= cutoff }
@@ -118,67 +124,69 @@ public class BonjourService: NSObject, @MainActor NetServiceDelegate {
         let port = service.port
         let serviceType = service.type.replacingOccurrences(of: ".local.", with: "")
 
-        // Extract IP addresses from service addresses
-        var ipv4Addresses: [String] = []
-        var ipv6Addresses: [String] = []
-
-        if let addresses = service.addresses {
-            for addressData in addresses {
-                addressData.withUnsafeBytes { buffer in
-                    guard let baseAddress = buffer.baseAddress else { return }
-                    let sockaddr = baseAddress.assumingMemoryBound(to: sockaddr.self)
-
-                    var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                    if getnameinfo(sockaddr, socklen_t(addressData.count),
-                                   &hostBuffer, socklen_t(hostBuffer.count),
-                                   nil, 0, NI_NUMERICHOST) == 0,
-                       let ipAddress = String(cString: hostBuffer, encoding: .utf8) {
-                        if ipAddress.contains(":") {
-                            ipv6Addresses.append(ipAddress)
-                        } else {
-                            ipv4Addresses.append(ipAddress)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Extract model information from TXT record
-        var model: String?
-        if let txtData = service.txtRecordData() {
-            let txtDict = NetService.dictionary(fromTXTRecord: txtData)
-            if let modelData = txtDict["model"] ?? txtDict["deviceModel"],
-               let modelString = String(data: modelData, encoding: .utf8), !modelString.isEmpty {
-                model = modelString
-            }
-        }
-
-        // Determine the best device key - prioritize consistency
-        let deviceKey: String
-        if let bestIP = IPHeuristics.bestDisplayIP(Set(ipv4Addresses + ipv6Addresses)) {
-            // Use IP as key for consistency - this prevents hostname changes from creating duplicates
-            deviceKey = bestIP
-        } else if hostname != "Unknown" {
-            deviceKey = hostname
-        } else {
-            deviceKey = ipv4Addresses.first ?? ipv6Addresses.first ?? hostname
-        }
-
-        // Create service info
+        let (ipv4Addresses, ipv6Addresses) = extractAddresses(from: service)
+        let allIPs = Set(ipv4Addresses + ipv6Addresses)
+        let model = extractModelHint(from: service)
+        let deviceKey = IPHeuristics.bestDisplayIP(allIPs)
+            ?? (hostname != "Unknown" ? hostname : (ipv4Addresses.first ?? ipv6Addresses.first ?? hostname))
         let serviceInfo = ServiceInfo(name: service.name, port: port, type: serviceType)
 
-        // Update device store with Bonjour information
         Task {
-            deviceStore.updateDeviceWithBonjourInfo(
+            deviceStore?.updateDeviceWithBonjourInfo(
                 key: deviceKey,
                 hostname: hostname,
-                ips: Set(ipv4Addresses + ipv6Addresses),
+                ips: allIPs,
                 services: [serviceInfo],
                 modelHint: model
             )
-
-            loggingCoordinator.log("✅ Resolved service: \(service.name) -> \(hostname):\(port) (\(serviceType))", level: .info)
+            loggingCoordinator.log(
+                "✅ Resolved service: \(service.name) -> \(hostname):\(port) (\(serviceType))",
+                level: .info
+            )
         }
+    }
+
+    private func extractAddresses(from service: NetService) -> (ipv4: [String], ipv6: [String]) {
+        var ipv4Addresses: [String] = []
+        var ipv6Addresses: [String] = []
+        guard let addresses = service.addresses else { return (ipv4Addresses, ipv6Addresses) }
+
+        for addressData in addresses {
+            addressData.withUnsafeBytes { buffer in
+                guard let baseAddress = buffer.baseAddress else { return }
+                let sockaddr = baseAddress.assumingMemoryBound(to: sockaddr.self)
+                var hostBuffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                guard
+                    getnameinfo(
+                        sockaddr,
+                        socklen_t(addressData.count),
+                        &hostBuffer,
+                        socklen_t(hostBuffer.count),
+                        nil,
+                        0,
+                        NI_NUMERICHOST
+                    ) == 0,
+                    let ipAddress = String(
+                        bytes: hostBuffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) },
+                        encoding: .utf8
+                    ) else { return }
+                if ipAddress.contains(":") {
+                    ipv6Addresses.append(ipAddress)
+                } else {
+                    ipv4Addresses.append(ipAddress)
+                }
+            }
+        }
+        return (ipv4Addresses, ipv6Addresses)
+    }
+
+    private func extractModelHint(from service: NetService) -> String? {
+        guard let txtData = service.txtRecordData() else { return nil }
+        let txtDict = NetService.dictionary(fromTXTRecord: txtData)
+        guard
+            let modelData = txtDict["model"] ?? txtDict["deviceModel"],
+            let modelString = String(data: modelData, encoding: .utf8), !modelString.isEmpty else { return nil }
+        return modelString
     }
 
     public func netService(_ service: NetService, didNotResolve errorDict: [String: NSNumber]) {
@@ -187,29 +195,41 @@ public class BonjourService: NSObject, @MainActor NetServiceDelegate {
         let errorCode = errorDict[NetService.errorCode] ?? NSNumber(value: -1)
         loggingCoordinator.log("⚠️ Failed to resolve service \(service.name): \(errorCode)", level: .warn)
     }
-    
+
     // MARK: - Test Hooks
+
     #if DEBUG
-    /// Simulate a resolved service (used by existing tests prior to stream refactor)
-    func __test_simulateResolved(name: String, type: String, domain: String, host: String, ips: [String], port: Int) {
-        // Build a NetService object to leverage existing resolution code path minimally
-        // Instead of fully mocking addresses, directly update device store.
-        let serviceInfo = ServiceInfo(name: name, port: port, type: type.replacingOccurrences(of: ".local.", with: ""))
-        Task {
-            deviceStore.updateDeviceWithBonjourInfo(
-                key: host,
-                hostname: host,
-                ips: Set(ips),
-                services: [serviceInfo]
+        // Simulate a resolved service (used by existing tests prior to stream refactor)
+        // swiftlint:disable:next function_parameter_count - // reason: existing debug test hook
+        func __test_simulateResolved(
+            name: String,
+            type: String,
+            domain: String,
+            host: String,
+            ips: [String],
+            port: Int
+        ) {
+            let serviceInfo = ServiceInfo(
+                name: name,
+                port: port,
+                type: type.replacingOccurrences(of: ".local.", with: "")
             )
-            loggingCoordinator.log("🧪 Test simulate resolved: \(name) -> \(host):\(port) (", level: .debug)
+            Task {
+                deviceStore?.updateDeviceWithBonjourInfo(
+                    key: host,
+                    hostname: host,
+                    ips: Set(ips),
+                    services: [serviceInfo]
+                )
+                loggingCoordinator.log("🧪 Test simulate resolved: \(name) -> \(host):\(port) (", level: .debug)
+            }
         }
-    }
     #endif
-    
+
     // MARK: - Helper Methods
+
     #if DEBUG
-    func __test_getInFlightCount() -> Int { inFlightResolveKeys.count }
+        func __test_getInFlightCount() -> Int { inFlightResolveKeys.count }
     #endif
 
     // (BJS-10) selectBestNetworkIP replaced by centralized IPHeuristics.bestDisplayIP

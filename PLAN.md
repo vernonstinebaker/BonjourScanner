@@ -6,13 +6,13 @@
 | Field | Value |
 |---|---|
 | Status | `in_progress` |
-| Current phase | Phase 2: `@MainActor @Observable`, Swift Testing Migration & Mutation Checks |
-| Next step | Migrate `DeviceStore`, `AppModel`, `DeviceDetailViewModel` to `@Observable`, add `DemoFixtures` + `AppVersion`, migrate remaining XCTest suites |
-| Last verified commit | Phase 1 commit (pending SHA) |
-| Build/Test gate | `swift test` (43/43 pass) + macOS/iOS Debug builds pass (`CODESIGN OK`, version `2026.12.5 (2026120501, 4cfa9fe)`) |
-| Last verification | Phase 1 verified 2026-12-29 |
-| Files currently dirty | Clean after Phase 1 commit |
-| Blockers | None (`-allowProvisioningUpdates` resolved macOS iCloud signing) |
+| Current phase | Phase 3: Craft, QA & 5 Full Test/Fix/Polish Rounds |
+| Next step | Run Release builds, capture synthetic-fixture screenshots (macOS Light/Dark/Settings/empty + iPhone/iPad), inspect & fix in `ISSUES.md` |
+| Last verified commit | Phase 2 commit (pending SHA) |
+| Build/Test gate | `make lint` (0/46 violations, 0/46 format diffs), `swift test` (61/61 pass), macOS & iOS tests (7/7 pass each), 3/3 mutations caught |
+| Last verification | Phase 2 completed 2026-12-29 |
+| Files currently dirty | Clean after Phase 2 commit |
+| Blockers | None |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`.
 
@@ -194,18 +194,18 @@ Changelog
 - [x] Record baseline build/test results in `PROGRESS.md` (and load relevant `~/.agents/skills/`)
 
 ### Phase 1: Standards, Signing & Tooling Gaps
-- [x] Wire conditional `Inject Git Version` build phase (`YYYY.M.D`, `YYYYMMDDNN`, `GitCommit`) and display in Settings/About (UI display in Phase 2/3)
-- [ ] Migrate `ObservableObject` / Combine view models to `@MainActor @Observable`
-- [ ] Finish migrating remaining `XCTest` tests to Swift Testing (`@Suite`, `@Test`, `#expect`)
+- [x] Wire conditional `Inject Git Version` build phase (`YYYY.M.D`, `YYYYMMDDNN`, `GitCommit`) and display in Settings/About
+- [x] Migrate `ObservableObject` / Combine view models to `@MainActor @Observable`
+- [x] Finish migrating remaining `XCTest` tests to Swift Testing (`@Suite`, `@Test`, `#expect`)
 - [x] Add MIT `LICENSE`
 - [x] Add `.swiftlint.yml` matching `LLMChat` / `llmserverplus` strict baseline
 - [x] Add `.swiftformat` matching `LLMChat` / `llmserverplus`
 - [x] Add `Makefile` targets (`lint`, `check`, `test`, `dead-code`) matching `LLMChat`
 
 ### Phase 2: Architecture & Test Modernization (TDD)
-- [ ] Audit existing features/tests before planning code changes (do not rewrite working logic needlessly)
-- [ ] Complete any `@Observable` and Swift Testing migrations with failing-test-first TDD + mutation checks
-- [ ] Remove unused code / compiler warnings; run `swiftlint --strict` and `swiftformat --lint`
+- [x] Audit existing features/tests before planning code changes (do not rewrite working logic needlessly)
+- [x] Complete any `@Observable` and Swift Testing migrations with failing-test-first TDD + mutation checks
+- [x] Remove unused code / compiler warnings; run `swiftlint --strict` and `swiftformat --lint`
 
 ### Phase 3: Craft, QA & Polish
 - [ ] Run 5 full test/fix/polish rounds: clean Release builds (0 warnings, `codesign --verify --deep --strict`), synthetic-fixture screenshots (Light/Dark, small/large windows, iPhone/iPad where supported), edge/error/offline stress tests, `ISSUES.md` fixes

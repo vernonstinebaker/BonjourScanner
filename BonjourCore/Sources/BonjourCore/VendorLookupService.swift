@@ -16,7 +16,7 @@ public actor VendorLookupService: VendorLookupServiceProtocol {
     private var cache: [String: String?] = [:]
 
     public init() {
-        self.loader = OUILoader()
+        loader = OUILoader()
     }
 
     public func lookup(mac: String) async -> String? {

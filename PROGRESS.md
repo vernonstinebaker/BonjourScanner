@@ -67,3 +67,20 @@
   - `xcodebuild` iOS Simulator (`iPhone 17`): **BUILD SUCCEEDED**.
   - `xcodebuild` macOS (`-allowProvisioningUpdates`): **BUILD SUCCEEDED** (iCloud entitlements preserved!).
   - Built macOS `.app` plist stamp: `2026.12.5` / `2026120501` / `4cfa9fe`, `codesign --verify --deep --strict`: **OK**.
+
+## 2026-12-29 — Phase 2: `@Observable`, Swift Testing, Mutation Checks, `DESIGN.md` & Lint Clean
+
+- Migrated `DeviceStore`, `AppModel`, and `DeviceDetailViewModel` to `@MainActor @Observable` (zero `ObservableObject` / `@Published` / `@StateObject` / `@ObservedObject` / `@EnvironmentObject` / `Combine` remaining).
+- Added `DemoFixtures.swift` (8 RFC 5737 synthetic devices with `02:xx:...` MACs + sample logs) and `AppVersion.swift` (`YYYY.M.D (YYYYMMDDNN, <short-commit>)`).
+- Migrated all 4 XCTest files in `BonjourCore/Tests/BonjourCoreTests/` to Swift Testing; removed duplicate test files from `BonjourScannerTests/`; migrated `ServiceChipColorTests.swift`; added `AppVersionTests.swift` and `DeviceDetailViewModelTests.swift`. Zero `import XCTest` left.
+- Configured `TEST_HOST` & `BUNDLE_LOADER` on `BonjourScannerTests` via `xcodeproj setting set` + `xcprojformatter --update`.
+- Added `DESIGN.md`, `AppTheme.swift`, `SettingsUIComponents.swift`, `SettingsSections.swift`, `ContentViewComponents.swift`, and restyled `ContentView`, `DeviceCardView`, `StatView`, `DeviceDetail*`, and `SettingsView` (`llmchat-mac-settings-ui`).
+- Deduplicated routing-table/interface parsing into `ARPTableParser.swift`; split `AppModel+Discovery.swift`, `DeviceStore+Integration.swift`, and `DeviceClassifier+Strategies.swift`; removed all force-unwraps (`SnapshotStore`, `OUILoader`, `ARPWorker`, `ARPService`, `LoggingService`, `DeviceDetailViewModel`).
+- **Mutation checks (3/3 caught):**
+  1. `DeviceClassifier` HomePod signature mutated -> `DeviceClassificationServiceTests` CAUGHT.
+  2. `DeviceListModel` `deviceType` filter inverted -> `DeviceListModelTests` CAUGHT (`rc=1`).
+  3. `ServiceLabelCompiler` overflow cap shifted -> `ServiceLabelCompilerTests` CAUGHT (`rc=1`).
+- **Verification:**
+  - `make lint`: **0 violations, 0 serious in 46 files; 0/46 files require formatting**.
+  - `cd BonjourCore && swift test`: **61/61 tests in 24 suites PASSED**.
+  - `xcodebuild test` macOS & iOS Simulator (`iPhone 17`): **7/7 tests in 3 suites PASSED** on both platforms.

@@ -25,9 +25,9 @@ public struct DeviceListModel: Sendable {
                 if device.deviceType?.lowercased().contains(query) == true { return true }
                 return device.services.contains { service in
                     service.displayName.lowercased().contains(query) ||
-                    service.name.lowercased().contains(query) ||
-                    service.type.lowercased().contains(query) ||
-                    String(service.port).contains(query)
+                        service.name.lowercased().contains(query) ||
+                        service.type.lowercased().contains(query) ||
+                        String(service.port).contains(query)
                 }
             }
         }
@@ -49,14 +49,14 @@ public struct DeviceListModel: Sendable {
         }
     }
 
-    public var availableDeviceTypes: [String] { Set(devices.values.compactMap { $0.deviceType }).sorted() }
-    public var availableVendors: [String] { Set(devices.values.compactMap { $0.vendor }).sorted() }
+    public var availableDeviceTypes: [String] { Set(devices.values.compactMap(\.deviceType)).sorted() }
+    public var availableVendors: [String] { Set(devices.values.compactMap(\.vendor)).sorted() }
 
     public var deviceCount: Int { devices.count }
-    public var onlineCount: Int { devices.values.filter { $0.isOnline }.count }
+    public var onlineCount: Int { devices.values.filter(\.isOnline).count }
     public var serviceCount: Int {
         devices.values.reduce(0) { partial, device in
-            partial + Set(device.services.map { $0.displayName }).count
+            partial + Set(device.services.map(\.displayName)).count
         }
     }
 }

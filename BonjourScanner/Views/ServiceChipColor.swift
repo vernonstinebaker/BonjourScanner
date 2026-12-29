@@ -1,22 +1,38 @@
 import SwiftUI
 
-public func serviceChipColor(for label: String) -> Color {
-    let l = label.lowercased()
-    switch true {
-    case l.hasPrefix("ssh"): return Color(red: 190/255, green: 80/255, blue: 80/255)
-    case l.hasPrefix("https") || l.contains("https alt"): return Color(red: 44/255, green: 97/255, blue: 170/255)
-    case l.hasPrefix("http"): return Color(red: 44/255, green: 97/255, blue: 170/255).opacity(0.85)
-    case l.hasPrefix("dns"): return Color(red: 120/255, green: 80/255, blue: 160/255)
-    case l.hasPrefix("dhcp"): return Color.gray.opacity(0.30)
-    case l.hasPrefix("smb"): return Color(red: 40/255, green: 120/255, blue: 80/255)
-    case l.hasPrefix("airplay audio"): return Color(red: 100/255, green: 149/255, blue: 237/255).opacity(0.75)
-    case l.hasPrefix("airplay"): return Color(red: 100/255, green: 149/255, blue: 237/255)
-    case l.hasPrefix("homekit") || l.hasPrefix("homepod"): return Color(red: 255/255, green: 149/255, blue: 0/255)
-    case l.hasPrefix("printer") || l == "ipp": return Color(red: 75/255, green: 75/255, blue: 130/255)
-    case l.hasPrefix("mi io"): return Color.orange
-    case l.hasPrefix("chromecast"): return Color(red: 219/255, green: 68/255, blue: 55/255)
-    case l.hasPrefix("spotify"): return Color(red: 29/255, green: 185/255, blue: 84/255)
-    case l.hasPrefix(":"): return Color.gray.opacity(0.5)
-    default: return Color.white.opacity(0.08)
+private struct ChipColorRule: Sendable {
+    let prefixes: [String]
+    let red: Double
+    let green: Double
+    let blue: Double
+    let opacity: Double
+}
+
+private let chipColorRules: [ChipColorRule] = [
+    .init(prefixes: ["ssh"], red: 176, green: 58, blue: 58, opacity: 1.0),
+    .init(prefixes: ["https"], red: 37, green: 99, blue: 175, opacity: 1.0),
+    .init(prefixes: ["http"], red: 37, green: 99, blue: 175, opacity: 0.78),
+    .init(prefixes: ["dns"], red: 112, green: 72, blue: 176, opacity: 1.0),
+    .init(prefixes: ["dhcp"], red: 112, green: 72, blue: 176, opacity: 0.78),
+    .init(prefixes: ["smb", "time machine", "afp"], red: 184, green: 110, blue: 22, opacity: 1.0),
+    .init(prefixes: ["airplay audio", "raop"], red: 16, green: 132, blue: 118, opacity: 0.78),
+    .init(prefixes: ["airplay"], red: 16, green: 132, blue: 118, opacity: 1.0),
+    .init(prefixes: ["homekit", "hap"], red: 178, green: 120, blue: 14, opacity: 1.0),
+    .init(prefixes: ["printer", "ipp"], red: 92, green: 102, blue: 118, opacity: 1.0),
+    .init(prefixes: ["mi ", "miio"], red: 196, green: 90, blue: 28, opacity: 1.0),
+    .init(prefixes: ["chromecast", "googlecast"], red: 62, green: 116, blue: 182, opacity: 1.0),
+    .init(prefixes: ["spotify"], red: 24, green: 138, blue: 68, opacity: 1.0),
+    .init(prefixes: ["vnc", "rfb", "screen"], red: 132, green: 76, blue: 158, opacity: 1.0),
+    .init(prefixes: ["companion"], red: 74, green: 112, blue: 142, opacity: 1.0),
+    .init(prefixes: ["remote", "mediaremote"], red: 156, green: 68, blue: 112, opacity: 1.0),
+    .init(prefixes: [":"], red: 86, green: 96, blue: 112, opacity: 1.0)
+]
+
+/// Maps normalized service pill labels to crisp, high-contrast semantic colors.
+nonisolated public func serviceChipColor(for label: String) -> Color {
+    let lower = label.lowercased()
+    if let rule = chipColorRules.first(where: { rule in rule.prefixes.contains { lower.hasPrefix($0) } }) {
+        return Color(red: rule.red / 255, green: rule.green / 255, blue: rule.blue / 255).opacity(rule.opacity)
     }
+    return Color(red: 72 / 255, green: 92 / 255, blue: 112 / 255)
 }

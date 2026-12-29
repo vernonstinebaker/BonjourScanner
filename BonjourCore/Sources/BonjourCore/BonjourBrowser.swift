@@ -23,7 +23,7 @@ public final class BonjourBrowser: NSObject, @MainActor NetServiceBrowserDelegat
     private var started = false
     private let enableSystemBrowsing: Bool
 
-    // Common service types to browse when started
+    /// Common service types to browse when started
     private let commonServiceTypes: [String] = [
         "_http._tcp.", "_https._tcp.", "_ssh._tcp.", "_smb._tcp.",
         "_afpovertcp._tcp.", "_airplay._tcp.", "_raop._tcp.", "_hap._tcp.",
@@ -36,11 +36,11 @@ public final class BonjourBrowser: NSObject, @MainActor NetServiceBrowserDelegat
     public init(enableSystemBrowsing: Bool = true) {
         self.enableSystemBrowsing = enableSystemBrowsing
         var localContinuation: AsyncStream<Event>.Continuation?
-        self.stream = AsyncStream<Event> { continuation in
+        stream = AsyncStream<Event> { continuation in
             localContinuation = continuation
         }
         super.init()
-        self.continuation = localContinuation
+        continuation = localContinuation
     }
 
     /// Returns the event stream for consumers.
@@ -48,6 +48,7 @@ public final class BonjourBrowser: NSObject, @MainActor NetServiceBrowserDelegat
     nonisolated public func events() -> AsyncStream<Event> { stream }
 
     // MARK: - Control
+
     public func start(domain: String = "local.") {
         guard !started else { return }
         started = true
@@ -69,6 +70,7 @@ public final class BonjourBrowser: NSObject, @MainActor NetServiceBrowserDelegat
     }
 
     // MARK: - NetServiceBrowserDelegate
+
     public func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
         let type = service.type
         let domain = service.domain.isEmpty ? "local." : service.domain
@@ -81,12 +83,13 @@ public final class BonjourBrowser: NSObject, @MainActor NetServiceBrowserDelegat
         continuation?.yield(.removed(name: service.name, type: type, domain: domain))
     }
 
-    public func netServiceBrowser(_ browser: NetServiceBrowser, didNotSearch errorDict: [String : NSNumber]) {
+    public func netServiceBrowser(_ browser: NetServiceBrowser, didNotSearch errorDict: [String: NSNumber]) {
         let code = errorDict[NetService.errorCode]?.intValue ?? -1
         continuation?.yield(.error(message: "Browser search failed (code: \(code))"))
     }
 
     // MARK: - Test hooks
+
     public func testEmitFound(name: String, type: String, domain: String) {
         continuation?.yield(.found(name: name, type: type, domain: domain))
     }
@@ -101,17 +104,20 @@ public final class BonjourBrowser: NSObject, @MainActor NetServiceBrowserDelegat
 }
 
 // MARK: - Lightweight Sendable handle
+
 public struct BonjourBrowserHandle: Sendable {
     private let _start: @Sendable (_ domain: String) -> Void
     private let _stop: @Sendable () -> Void
     private let _events: @Sendable () -> AsyncStream<BonjourEvent>
 
-    init(start: @escaping @Sendable (_ domain: String) -> Void,
-         stop: @escaping @Sendable () -> Void,
-         events: @escaping @Sendable () -> AsyncStream<BonjourEvent>) {
-        self._start = start
-        self._stop = stop
-        self._events = events
+    init(
+        start: @escaping @Sendable (_ domain: String) -> Void,
+        stop: @escaping @Sendable () -> Void,
+        events: @escaping @Sendable () -> AsyncStream<BonjourEvent>
+    ) {
+        _start = start
+        _stop = stop
+        _events = events
     }
 
     public func start(domain: String = "local.") { _start(domain) }

@@ -1,41 +1,39 @@
 import BonjourCore
-import Combine
 import Foundation
+import Observation
 
-class DeviceDetailViewModel: ObservableObject {
-    private let deviceStore: DeviceStore
-    private let deviceKey: String
-    @Published var device: Device
+@MainActor
+@Observable
+final class DeviceDetailViewModel {
+    @ObservationIgnored private let deviceStore: DeviceStore
+    @ObservationIgnored private let deviceKey: String
+    private let initialDevice: Device
 
     init(deviceStore: DeviceStore, deviceKey: String, initialDevice: Device) {
         self.deviceStore = deviceStore
         self.deviceKey = deviceKey
-        self.device = initialDevice
-
-        // Observe device changes
-        deviceStore.objectWillChange.sink { [weak self] _ in
-            Task { [weak self] in
-                guard let self = self else { return }
-                if let updatedDevice = self.deviceStore.getDevice(key: self.deviceKey) {
-                    await MainActor.run {
-                        self.device = updatedDevice
-                    }
-                }
-            }
-        }.store(in: &cancellables)
+        self.initialDevice = initialDevice
     }
 
-    private var cancellables = Set<AnyCancellable>()
+    /// Reads live state from the observable `DeviceStore`, falling back to the initial snapshot.
+    var device: Device {
+        deviceStore.devices[deviceKey] ?? initialDevice
+    }
 
     // MARK: - Basic Info
+
     var cleanHostname: String {
-        var h = device.hostname
-        if h.hasSuffix(".local.") { h.removeLast(7) } else if h.hasSuffix(".local") { h.removeLast(6) }
-        return h
+        var hostname = device.hostname
+        if hostname.hasSuffix(".local.") {
+            hostname.removeLast(7)
+        } else if hostname.hasSuffix(".local") {
+            hostname.removeLast(6)
+        }
+        return hostname
     }
 
     var isOnline: Bool {
-        !device.ips.isEmpty
+        device.isOnline
     }
 
     var primaryIPAddress: String? {
@@ -47,50 +45,56 @@ class DeviceDetailViewModel: ObservableObject {
     }
 
     // MARK: - Icon Logic
+
     var iconName: String {
         let type = device.deviceType?.lowercased() ?? ""
-        let svcTypes = device.services.map { $0.type }.joined(separator: " ").lowercased()
+        let svcTypes = device.services.map(\.type).joined(separator: " ").lowercased()
         let hostname = device.hostname.lowercased()
 
+        if let typeIcon = deviceTypeIcon(for: type) { return typeIcon }
+        if let serviceIcon = serviceIcon(for: svcTypes) { return serviceIcon }
+        return hostnameIcon(for: hostname)
+    }
+
+    private func deviceTypeIcon(for type: String) -> String? {
+        let map: [(String, String)] = [
+            ("homepod", "homepod"), ("iphone", "iphone"), ("ipad", "ipad"),
+            ("macbook", "laptopcomputer"), ("imac", "desktopcomputer"), ("mac pro", "desktopcomputer"),
+            ("mac mini", "macmini"), ("mac", "desktopcomputer"), ("apple tv", "appletv"),
+            ("apple watch", "applewatch"), ("printer", "printer"), ("scanner", "scanner"),
+            ("raspberry pi", "cpu"), ("file server", "externaldrive"), ("homekit", "house")
+        ]
+        return map.first { type.contains($0.0) }?.1
+    }
+
+    private func serviceIcon(for svcTypes: String) -> String? {
         switch true {
-        // Device type based icons
-        case type.contains("homepod"): return "homepod"
-        case type.contains("iphone"): return "iphone"
-        case type.contains("ipad"): return "ipad"
-        case type.contains("macbook air"): return "laptopcomputer"
-        case type.contains("macbook pro"): return "laptopcomputer"
-        case type.contains("macbook"): return "laptopcomputer"
-        case type.contains("imac"): return "desktopcomputer"
-        case type.contains("mac mini"): return "macmini"
-        case type.contains("mac pro"): return "desktopcomputer"
-        case type.contains("apple tv"): return "appletv"
-        case type.contains("apple watch"): return "applewatch"
+        case svcTypes.contains("_smb._tcp"): "externaldrive"
+        case svcTypes.contains("_ssh._tcp"): "terminal"
+        case svcTypes.contains("_http._tcp") || svcTypes.contains("_https._tcp"): "globe"
+        case svcTypes.contains("_airplay._tcp"): "airplayvideo"
+        case svcTypes.contains("_homekit._tcp") || svcTypes.contains("_hap._tcp"): "house"
+        case svcTypes.contains("_googlecast._tcp"): "tv"
+        case svcTypes.contains("_spotify-connect._tcp"): "music.note"
+        case svcTypes.contains("_sonos._tcp"): "speaker.wave.2"
+        default: nil
+        }
+    }
 
-        // Service-based icons
-        case type.contains("printer"): return "printer"
-        case type.contains("scanner"): return "scanner"
-        case svcTypes.contains("_smb._tcp"): return "externaldrive"
-        case svcTypes.contains("_ssh._tcp"): return "terminal"
-        case svcTypes.contains("_http._tcp") || svcTypes.contains("_https._tcp"): return "globe"
-        case svcTypes.contains("_airplay._tcp"): return "airplayvideo"
-        case svcTypes.contains("_homekit._tcp"): return "house"
-        case svcTypes.contains("_googlecast._tcp"): return "tv"
-        case svcTypes.contains("_spotify-connect._tcp"): return "music.note"
-        case svcTypes.contains("_sonos._tcp"): return "speaker.wave.2"
-
-        // Hostname-based fallbacks
-        case hostname.contains("router"): return "wifi.router"
-        case hostname.contains("nas"): return "externaldrive"
-        case hostname.contains("server"): return "server.rack"
-        case hostname.contains("camera"): return "camera"
-        case hostname.contains("tv"): return "tv"
-        case hostname.contains("phone"): return "iphone"
-
-        default: return "wifi"
+    private func hostnameIcon(for hostname: String) -> String {
+        switch true {
+        case hostname.contains("router"): "wifi.router"
+        case hostname.contains("nas"): "externaldrive"
+        case hostname.contains("server"): "server.rack"
+        case hostname.contains("camera"): "camera"
+        case hostname.contains("tv"): "tv"
+        case hostname.contains("phone"): "iphone"
+        default: "wifi"
         }
     }
 
     // MARK: - Service Organization
+
     var groupedServices: [ServiceGroup] {
         let grouped = Dictionary(grouping: device.services) { $0.displayName }
         return grouped.map { displayName, services in
@@ -104,25 +108,27 @@ class DeviceDetailViewModel: ObservableObject {
 
     var servicesByCategory: [ServiceCategory: [ServiceInfo]] {
         var categories: [ServiceCategory: [ServiceInfo]] = [:]
-
         for service in device.services {
             let category = categorizeService(service)
             categories[category, default: []].append(service)
         }
-
-        // Sort services within each category
         for (category, services) in categories {
             categories[category] = services.sorted { $0.port < $1.port }
         }
-
         return categories
     }
 
     // MARK: - Service Statistics
+
     var serviceStats: ServiceStats {
         let totalServices = device.services.count
-        let uniqueServiceTypes = Set(device.services.map { $0.type }).count
-        let portRange = device.services.isEmpty ? nil : (min: device.services.map { $0.port }.min()!, max: device.services.map { $0.port }.max()!)
+        let uniqueServiceTypes = Set(device.services.map(\.type)).count
+        let ports = device.services.map(\.port)
+        let portRange: (min: Int, max: Int)? = if let minPort = ports.min(), let maxPort = ports.max() {
+            (min: minPort, max: maxPort)
+        } else {
+            nil
+        }
 
         return ServiceStats(
             totalCount: totalServices,
@@ -132,6 +138,7 @@ class DeviceDetailViewModel: ObservableObject {
     }
 
     // MARK: - Device Classification Info
+
     var classificationInfo: ClassificationInfo {
         ClassificationInfo(
             deviceType: device.deviceType,
@@ -141,17 +148,21 @@ class DeviceDetailViewModel: ObservableObject {
     }
 
     // MARK: - Helper Methods
+
     private func categorizeService(_ service: ServiceInfo) -> ServiceCategory {
         let type = service.type.lowercased()
 
         switch true {
         case type.contains("_ssh._tcp"): return .remoteAccess
-        case type.contains("_smb._tcp") || type.contains("_afp._tcp"): return .fileSharing
+        case type.contains("_smb._tcp") || type.contains("_afp._tcp") || type
+            .contains("_adisk._tcp"): return .fileSharing
         case type.contains("_http._tcp") || type.contains("_https._tcp"): return .web
         case type.contains("_printer._tcp") || type.contains("_ipp._tcp"): return .printing
         case type.contains("_airplay._tcp") || type.contains("_raop._tcp"): return .media
         case type.contains("_homekit._tcp") || type.contains("_hap._tcp"): return .homeAutomation
-        case type.contains("_googlecast._tcp") || type.contains("_spotify-connect._tcp") || type.contains("_sonos._tcp"): return .multimedia
+        case type.contains("_googlecast._tcp") || type.contains("_spotify-connect._tcp") || type
+            .contains("_sonos._tcp"):
+            return .multimedia
         case type.contains("_scanner._tcp"): return .imaging
         case type.contains("_ftp._tcp") || type.contains("_telnet._tcp"): return .legacy
         default: return .other
@@ -160,6 +171,7 @@ class DeviceDetailViewModel: ObservableObject {
 }
 
 // MARK: - Supporting Types
+
 struct ServiceGroup {
     let displayName: String
     let services: [ServiceInfo]

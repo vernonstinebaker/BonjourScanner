@@ -16,9 +16,9 @@ final class OUILoader: Sendable {
         var url: URL?
 
         #if SWIFT_PACKAGE
-        url = Bundle.module.url(forResource: "oui", withExtension: "csv")
+            url = Bundle.module.url(forResource: "oui", withExtension: "csv")
         #else
-        url = Bundle.main.url(forResource: "oui", withExtension: "csv")
+            url = Bundle.main.url(forResource: "oui", withExtension: "csv")
         #endif
 
         if url == nil {
@@ -32,16 +32,15 @@ final class OUILoader: Sendable {
             }
         }
 
-        guard let finalURL = url, FileManager.default.fileExists(atPath: finalURL.path) else {
-            return [:]
-        }
-
-        guard let content = try? String(contentsOf: finalURL, encoding: .utf8) else {
+        guard let finalURL = url, FileManager.default.fileExists(atPath: finalURL.path), let content = try? String(
+            contentsOf: finalURL,
+            encoding: .utf8
+        ) else {
             return [:]
         }
 
         var tempDict: [String: String] = [:]
-        tempDict.reserveCapacity(38_000)
+        tempDict.reserveCapacity(38000)
 
         let lines = content.contains("\r\n")
             ? content.split(separator: "\r\n", omittingEmptySubsequences: true)

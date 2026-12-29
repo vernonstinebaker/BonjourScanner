@@ -1,29 +1,36 @@
+import BonjourCore
 import SwiftUI
 
 struct DeviceDetailClassificationSection: View {
-    @ObservedObject var viewModel: DeviceDetailViewModel
+    let viewModel: DeviceDetailViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Classification").font(.headline)
+        SettingsSectionCard(icon: "sparkles", title: "Classification") {
             HStack {
-                Text("Type:").font(.subheadline)
-                Text(viewModel.classificationInfo.deviceType ?? "Unknown")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(viewModel.classificationInfo.deviceType ?? "Unclassified")
+                        .font(.headline)
+                    if let reasoning = viewModel.classificationInfo.reasoning, !reasoning.isEmpty {
+                        Text(reasoning)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
-                Text(viewModel.classificationInfo.confidence.description)
-                    .font(.caption)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.blue.opacity(0.2))
-                    .cornerRadius(8)
+                SettingsTagBadge(
+                    text: "\(viewModel.classificationInfo.confidence.description) Confidence",
+                    tint: confidenceColor
+                )
             }
-            if let reasoning = viewModel.classificationInfo.reasoning {
-                Text("Reason: \(reasoning)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
+        }
+    }
+
+    private var confidenceColor: Color {
+        switch viewModel.classificationInfo.confidence {
+        case .high: AppTheme.accent
+        case .medium: .orange
+        case .low: .secondary
+        case .unknown: .secondary
         }
     }
 }

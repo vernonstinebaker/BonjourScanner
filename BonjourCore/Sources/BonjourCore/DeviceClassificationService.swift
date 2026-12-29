@@ -19,6 +19,7 @@ public protocol DeviceClassificationUpdater {
 public protocol DeviceClassificationServiceProtocol: DeviceClassifierProtocol, DeviceClassificationUpdater {}
 
 // MARK: - Dedupe Coordinator
+
 /// Debounces classification requests per device key to prevent redundant bursts.
 /// Re-implemented using structured-concurrency Tasks instead of DispatchWorkItem.
 /// The previous DispatchWorkItem-based variant intermittently failed to execute
@@ -45,7 +46,7 @@ final class ClassificationDedupeCoordinator {
             try? await Task.sleep(nanoseconds: intervalNs)
             guard !Task.isCancelled, let self else { return }
             do {
-                try await self.classificationService.applyClassification(for: key)
+                try await classificationService.applyClassification(for: key)
             } catch {
                 // Intentionally ignore errors; classification is best-effort
             }
@@ -62,7 +63,7 @@ final class ClassificationDedupeCoordinator {
 public class DeviceClassificationService: DeviceClassificationServiceProtocol {
     private weak var deviceStore: DeviceStore?
 
-    // Test hook: invoked each time applyClassification enters (after guard success)
+    /// Test hook: invoked each time applyClassification enters (after guard success)
     var applyInvocationHandler: ((String) -> Void)?
 
     public init(repository: DeviceRepository.Repository?) {
@@ -96,7 +97,7 @@ public class DeviceClassificationService: DeviceClassificationServiceProtocol {
 
     /// Applies classification to a device and updates it in the device store
     public func applyClassification(for key: String) async throws {
-        guard let deviceStore = deviceStore, let original = deviceStore.getDevice(key: key) else {
+        guard let deviceStore, let original = deviceStore.getDevice(key: key) else {
             throw BonjourScannerError.repositoryAccessFailed(key: key)
         }
         applyInvocationHandler?(key)
@@ -110,9 +111,10 @@ public class DeviceClassificationService: DeviceClassificationServiceProtocol {
 
         if let deviceType = classification.type {
             let shouldUpdate = updatedDevice.deviceType == nil ||
-                               updatedDevice.deviceType != deviceType ||
-                               classification.confidence > updatedDevice.deviceTypeConfidence ||
-                               (updatedDevice.deviceType == deviceType && classification.confidence > updatedDevice.deviceTypeConfidence)
+                updatedDevice.deviceType != deviceType ||
+                classification.confidence > updatedDevice.deviceTypeConfidence ||
+                (updatedDevice.deviceType == deviceType && classification.confidence > updatedDevice
+                    .deviceTypeConfidence)
 
             if shouldUpdate {
                 updatedDevice.deviceType = deviceType
@@ -120,7 +122,12 @@ public class DeviceClassificationService: DeviceClassificationServiceProtocol {
                 updatedDevice.classificationReason = classification.reason
                 deviceStore.updateDevice(key: key, device: updatedDevice, classify: false)
                 if let type = updatedDevice.deviceType, let reason = updatedDevice.classificationReason {
-                    deviceStore.emitClassificationMutation(key: key, deviceType: type, confidence: updatedDevice.deviceTypeConfidence, reason: reason)
+                    deviceStore.emitClassificationMutation(
+                        key: key,
+                        deviceType: type,
+                        confidence: updatedDevice.deviceTypeConfidence,
+                        reason: reason
+                    )
                 }
             }
         }
@@ -129,10 +136,10 @@ public class DeviceClassificationService: DeviceClassificationServiceProtocol {
     /// Maps DeviceClassifier.DeviceTypeConfidence to DeviceTypeConfidence
     private func mapConfidence(_ confidence: DeviceClassifier.DeviceTypeConfidence) -> DeviceTypeConfidence {
         switch confidence {
-        case .unknown: return .unknown
-        case .low: return .low
-        case .medium: return .medium
-        case .high: return .high
+        case .unknown: .unknown
+        case .low: .low
+        case .medium: .medium
+        case .high: .high
         }
     }
 }

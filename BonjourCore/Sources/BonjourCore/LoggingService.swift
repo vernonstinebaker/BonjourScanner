@@ -1,6 +1,6 @@
 import Foundation
 
-public struct LoggingService {
+public enum LoggingService {
     public enum LogLevel: Int, CaseIterable, Sendable {
         case trace = 0
         case debug
@@ -9,8 +9,6 @@ public struct LoggingService {
         case error
 
         // Ordering by raw value (lower = more verbose).
-
-
     }
 
     public actor Logger {
@@ -25,9 +23,9 @@ public struct LoggingService {
             self.threshold = threshold
             // Create log file in Documents directory
             if let documentsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-                self.logFileURL = documentsDir.appendingPathComponent("bonjour_scanner_debug.log")
+                logFileURL = documentsDir.appendingPathComponent("bonjour_scanner_debug.log")
             } else {
-                self.logFileURL = nil
+                logFileURL = nil
             }
         }
 
@@ -40,13 +38,12 @@ public struct LoggingService {
         public func log(_ message: String, level: LogLevel = .info) {
             guard isEnabled, level.rawValue >= threshold.rawValue else { return }
 
-            let levelString: String
-            switch level {
-            case .trace: levelString = "TRACE"
-            case .debug: levelString = "DEBUG"
-            case .info: levelString = "INFO"
-            case .warn: levelString = "WARN"
-            case .error: levelString = "ERROR"
+            let levelString = switch level {
+            case .trace: "TRACE"
+            case .debug: "DEBUG"
+            case .info: "INFO"
+            case .warn: "WARN"
+            case .error: "ERROR"
             }
             let timestampedMessage = "[\(Date())][\(levelString)] \(message)"
             logs.append(timestampedMessage)
@@ -58,9 +55,9 @@ public struct LoggingService {
             print(timestampedMessage)
 
             // Also write to file
-            if let logFileURL = logFileURL {
+            if let logFileURL {
                 do {
-                    let data = (timestampedMessage + "\n").data(using: .utf8)!
+                    let data = Data((timestampedMessage + "\n").utf8)
                     if FileManager.default.fileExists(atPath: logFileURL.path) {
                         let fileHandle = try FileHandle(forWritingTo: logFileURL)
                         fileHandle.seekToEndOfFile()
@@ -79,7 +76,7 @@ public struct LoggingService {
 
         public func clear() {
             logs.removeAll()
-            if let logFileURL = logFileURL {
+            if let logFileURL {
                 try? FileManager.default.removeItem(at: logFileURL)
             }
         }

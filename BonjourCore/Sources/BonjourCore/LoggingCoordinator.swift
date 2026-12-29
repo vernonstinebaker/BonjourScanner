@@ -22,7 +22,7 @@ public class LoggingCoordinator {
 
     /// Updates the debug log update handler
     public func updateDebugLogHandler(_ handler: @escaping ([String]) -> Void) {
-        self.debugLogUpdateHandler = handler
+        debugLogUpdateHandler = handler
     }
 
     /// Logs a message (default level .info)
@@ -46,7 +46,9 @@ public class LoggingCoordinator {
     }
 
     public func getThreshold(completion: @escaping (LoggingService.LogLevel) -> Void) {
-        Task { let t = await logger.getThreshold(); completion(t) }
+        Task { let t = await logger.getThreshold()
+            completion(t)
+        }
     }
 
     /// Schedules a throttled UI update to prevent overwhelming the main thread
@@ -59,9 +61,9 @@ public class LoggingCoordinator {
             debugLogUpdateHandler(logs)
         } else {
             let workItem = DispatchWorkItem { [weak self] in
-                guard let self = self else { return }
-                self.lastUIUpdateTime = Date()
-                self.debugLogUpdateHandler(logs)
+                guard let self else { return }
+                lastUIUpdateTime = Date()
+                debugLogUpdateHandler(logs)
             }
             pendingUIUpdate = workItem
             DispatchQueue.main.asyncAfter(
@@ -73,4 +75,21 @@ public class LoggingCoordinator {
 
     /// Gets the current debug logs
     public func getDebugLogs() -> [String] { debugLog }
+
+    /// Replaces debug logs in memory and notifies UI immediately (used for synthetic fixtures).
+    public func setDebugLogs(_ logs: [String]) {
+        pendingUIUpdate?.cancel()
+        debugLog = logs
+        lastUIUpdateTime = Date()
+        debugLogUpdateHandler(logs)
+    }
+
+    /// Clears buffered and persisted debug logs.
+    public func clearLogs() {
+        pendingUIUpdate?.cancel()
+        debugLog.removeAll()
+        lastUIUpdateTime = Date()
+        debugLogUpdateHandler([])
+        Task { await logger.clear() }
+    }
 }
