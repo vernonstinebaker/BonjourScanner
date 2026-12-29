@@ -1,81 +1,94 @@
 # BonjourScanner
 
-A fast, lightweight network discovery and device identification app for macOS (SwiftUI + Swift 6). It discovers Bonjour/mDNS services, resolves devices, classifies them (HomePod, Apple TV, Mac, Printer, etc.), and persists snapshots locally and via iCloud KV.
+A fast, lightweight network discovery and device identification app for macOS, iPadOS, and iOS built with **Swift 6**, **SwiftUI**, and **@Observable**.
+
+BonjourScanner discovers Bonjour/mDNS services over an async event stream, enriches devices on macOS with ARP and IEEE OUI vendor lookup, classifies devices (Mac, Apple TV, HomePod, Network Printer, File Server, HomeKit Accessory, Raspberry Pi, and more) with confidence and reasoning, and persists snapshots locally with optional iCloud Key-Value sync.
+
+## Screenshots
+
+All screenshots use built-in synthetic RFC 5737 fixtures (`--demo-fixtures`).
+
+| macOS (Dark) | macOS (Light) |
+| --- | --- |
+| ![BonjourScanner macOS Dark](docs/screenshots/macos-main-dark.png) | ![BonjourScanner macOS Light](docs/screenshots/macos-main-light.png) |
+
+| iPadOS (Dark) | Settings & About (macOS) |
+| --- | --- |
+| ![BonjourScanner iPad Dark](docs/screenshots/ipad-main-dark.png) | ![BonjourScanner Settings About](docs/screenshots/macos-settings-about-dark.png) |
+
+| iOS (Light) | iOS (Dark) |
+| --- | --- |
+| ![BonjourScanner iOS Light](docs/screenshots/ios-main-light.png) | ![BonjourScanner iOS Dark](docs/screenshots/ios-main-dark.png) |
 
 ## Features
 
-- Bonjour/mDNS discovery via an event stream (no blocking UI)
-- ARP table + subnet scanning on macOS to enrich devices with MAC/vendor
-- Device classification with confidence and reasoning
-- Local snapshots and iCloud KV sync keyed by network
-- Minimal UI with live updates and throttled debug log
+- **Async Bonjour/mDNS discovery:** `BonjourBrowser` emits an `AsyncStream<BonjourEvent>` with resolve deduplication and cooldown handling.
+- **ARP & OUI enrichment (macOS):** Reads the routing table via `sysctl` and parses a once-cached IEEE `oui.csv` database off the main actor.
+- **Explainable device classification:** Strategy-based `DeviceClassifier` evaluates model hints, hostname patterns, service signatures, and vendor combinations with confidence levels (`High`, `Medium`, `Low`, `Unknown`).
+- **Adaptive Light & Dark UI:**
+  - `NavigationSplitView` on macOS and iPadOS with auto-selected detail inspector, live search, status/type/vendor filters, `+N` multi-IP badges, copyable IP and MAC chips with checkmark confirmation, and relative timestamps.
+  - Compact `NavigationStack` on iPhone with floating search clearance and high-contrast emerald accents.
+  - `SettingsView` with General, Diagnostics (live filterable log viewer with copy/clear), Storage (honest iCloud vs Local status), and About (fleet version stamp `YYYY.M.D (YYYYMMDDNN, <commit>)`).
+- **Accessibility & keyboard support:** VoiceOver labels/values/hints, Reduce Motion pulse gating, and macOS shortcuts (`⌘R` Refresh, `⌘P` Pause/Resume, `⌘S` Save Snapshot, `⌘,` Settings).
+- **Synthetic fixture mode:** Launch with `--demo-fixtures` (or `--demo-empty`) to explore every UI state without scanning a live network.
 
-## Requirements
+## Architecture
 
-- macOS 14+
-- Xcode 15+
-- Swift 6
+- **`BonjourCore` (SwiftPM, Foundation + Observation only, Swift 6 strict concurrency):**
+  - `AppModel` & `AppModel+Discovery` (`@MainActor @Observable`): orchestrates offline load, ARP scan, Bonjour discovery, and synthetic fixture loading.
+  - `DeviceStore` & `DeviceStore+Integration` (`@MainActor @Observable`) + `DeviceRepository` (`actor`): single source of truth with incremental mutation stream.
+  - `DeviceListModel` (`Sendable`): pure search, filter, sort, and stat aggregation logic.
+  - `BonjourBrowser` / `BonjourService`: event-stream mDNS browse and resolution.
+  - `ARPService` / `ARPWorker` / `ARPTableParser` / `OUILoader`: async subnet scanning, routing-table ARP parser, and cached OUI database.
+  - `DeviceClassifier` / `DeviceClassifier+Strategies` / `DeviceClassificationService`: strategy-based classification with Task debounce.
+  - `ServiceNameFormatter` / `ServiceLabelCompiler`: human-readable service labels (including Media Remote and Time Machine) with thread-safe bounded cache.
+  - `ICloudKeyValueStore` / `DeviceSnapshotStore`: real `ubiquityIdentityToken` availability check with atomic local JSON snapshot fallback.
+  - `DemoFixtures`: deterministic RFC 5737 synthetic devices and logs.
+- **`BonjourScanner` (SwiftUI app target):** Thin multi-platform presentation layer importing `BonjourCore`, with `AppTheme`, `AppVersion`, `DeviceDetailViewModel`, `ContentView`, `DeviceCardView`, `DeviceDetail*`, and `SettingsView`.
 
-## Quick start
+## Build, Lint & Test
 
-- Open the Xcode project and run the BonjourScanner scheme.
-- The app loads any offline data, starts Bonjour discovery, then performs ARP scans in the background.
+Requires Xcode 27+ (Swift 6).
 
-## Architecture (Option A)
-
-- AppModel (@MainActor)
-  - Orchestrates the pipeline: load offline → start Bonjour → ARP scan
-  - Publishes devices and debug logs for SwiftUI
-- DeviceStore + DeviceRepository
-  - Actor-backed repository as the source of truth; DeviceStore exposes a published snapshot for the UI
-- Services (single-purpose)
-  - BonjourBrowser: wraps NetServiceBrowser/NetService and emits AsyncStream<BonjourEvent>
-  - BonjourService: consumes BonjourBrowser events, resolves service instances, and updates DeviceStore (with simple dedupe)
-  - ARPService: ARP table, subnet scan, and OUI vendor lookup (heavy work off-main)
-  - DeviceClassificationService: pure classification logic; applied by DeviceStore
-  - Persistence: ICloudKeyValueStore and DeviceSnapshotStore for cloud/local persistence
-- Logging
-  - Central LoggingCoordinator + ring buffer logger; UI receives throttled updates
-
-## Development
-
-Build (macOS):
 ```bash
-xcodebuild -project BonjourScanner.xcodeproj -scheme BonjourScanner -destination 'platform=macOS' build
+# Lint and format check
+make lint
+
+# Core library unit tests (Swift Testing)
+make test-core
+
+# Build macOS & iOS Simulator
+make check
+
+# App unit tests (macOS & iOS Simulator)
+make test-mac
+make test-ios
 ```
 
-Run tests:
-```bash
-xcodebuild -project BonjourScanner.xcodeproj -scheme BonjourScanner -destination 'platform=macOS' test
-```
+### Signing setup
 
-### Tests included
-- ServiceNameFormatter
-- DeviceClassificationService (HomePod, Apple TV, Printer, Mac, Xiaomi, Unknown)
-- BonjourBrowser events
-- ARPService async helpers (subset)
-- Device snapshot round-trip
-- DeviceRepository CRUD
+Team IDs are never committed. Copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` (gitignored) and set `DEVELOPMENT_TEAM = <YOUR_TEAM_ID>`, or pass `DEVELOPMENT_TEAM=...` to `xcodebuild`.
 
-## Notes and limitations
+### Demo launch flags
 
-- ARP and subnet scans rely on macOS tools; not available on iOS
-- IPv6 handling is limited; primary focus is IPv4 local networks
-- VPNs and link-local networks may affect MAC/vendor lookups
+- `--demo-fixtures`: loads 8 synthetic RFC 5737 devices and sample diagnostic logs (skips live network scan).
+- `--demo-empty`: starts with an empty device list (skips live network scan).
+- `--demo-light` / `--demo-dark`: previews Light or Dark appearance on macOS.
+- `--demo-settings-general` / `--demo-settings-diagnostics` / `--demo-settings-storage` / `--demo-settings-about`: opens Settings directly to a specific section.
 
-## Roadmap (highlights)
+## Limitations & Notes
 
-- Finish Phase 3 (service slimming and async boundaries)
-- Phase 6+ UI polish and device details
-- Broaden IPv6 support and add more classification rules
+- **ARP & subnet scanning** rely on macOS tools (`sysctl`, `/usr/sbin/arp`, `/sbin/ping`) and are unavailable on iOS/iPadOS. Inside App Sandbox, ARP subprocesses may be restricted and degrade gracefully to Bonjour-only discovery.
+- **iCloud KV sync** activates only when signed into iCloud with matching entitlements; otherwise the app persists snapshots locally via `DeviceSnapshotStore`.
+- **IPv6** addresses are collected and displayed, while subnet scanning focuses on IPv4 local networks.
+- Live LAN hardware discovery, VPN environments, and physical-device iCloud sync require manual testing on real devices (see `NEEDS_HUMAN.md`).
 
 ## License
 
-TBD
+MIT License — see [LICENSE](LICENSE).
 
 ## Acknowledgments
 
-- IEEE OUI data for vendor identification
-- Bonjour/mDNS on Apple platforms
-- SwiftUI + Swift 6 concurrency
-
+- IEEE OUI registry for MAC vendor identification
+- Apple Bonjour / mDNS frameworks
+- SwiftUI & Swift 6 strict concurrency

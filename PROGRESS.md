@@ -84,3 +84,16 @@
   - `make lint`: **0 violations, 0 serious in 46 files; 0/46 files require formatting**.
   - `cd BonjourCore && swift test`: **61/61 tests in 24 suites PASSED**.
   - `xcodebuild test` macOS & iOS Simulator (`iPhone 17`): **7/7 tests in 3 suites PASSED** on both platforms.
+
+## 2026-12-29 — Phase 3: 5 QA Rounds, Release Verification & Screenshots Complete
+
+- Completed 5 full build/test/screenshot/critique/fix rounds (`ISSUES.md`).
+- Key bugs caught & fixed during QA:
+  - `BUG-R1-01`: `AppModel` failed to retain `BonjourBrowser` strongly (deallocated immediately in Release).
+  - `BUG-R1-02`: `ServiceChipColor.chipColorRules` lacked `nonisolated` in Release.
+  - `BUG-R2-01`: Two-token `--demo-appearance dark` / `--demo-settings about` args caused LaunchServices to skip opening a default `WindowGroup` window on macOS 27 — switched to single-token flags.
+  - `BUG-R3-01`: Async `cancelSubnetScan`/`stopDiscovery` logs overwrote synthetic fixture logs in Diagnostics.
+  - `BUG-R3-02`: Settings sidebar version footer truncated full stamp.
+  - `BUG-R3-03`: `AirPlay :7,000` locale comma in port number (`Text(verbatim:)` fix).
+- Generated emerald-radar `AppIcon.appiconset` for iOS (light/dark/tinted) and macOS (16–1024px).
+- Captured & inspected full synthetic-fixture screenshot suite in `docs/screenshots/`.

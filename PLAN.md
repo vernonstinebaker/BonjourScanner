@@ -6,12 +6,12 @@
 | Field | Value |
 |---|---|
 | Status | `in_progress` |
-| Current phase | Phase 3: Craft, QA & 5 Full Test/Fix/Polish Rounds |
-| Next step | Run Release builds, capture synthetic-fixture screenshots (macOS Light/Dark/Settings/empty + iPhone/iPad), inspect & fix in `ISSUES.md` |
-| Last verified commit | Phase 2 commit (pending SHA) |
-| Build/Test gate | `make lint` (0/46 violations, 0/46 format diffs), `swift test` (61/61 pass), macOS & iOS tests (7/7 pass each), 3/3 mutations caught |
-| Last verification | Phase 2 completed 2026-12-29 |
-| Files currently dirty | Clean after Phase 2 commit |
+| Current phase | Phase 4: Visibility-Compliant Publishing |
+| Next step | Commit final docs, push Gitea, create public GitHub repo + mirror check, update portfolio |
+| Last verified commit | `f09c064` |
+| Build/Test gate | Round 5 green: `make lint` (0/46), `swift test` (61/61), macOS & iOS tests (7/7 each), Release builds (0 Swift warnings), `CODESIGN OK` |
+| Last verification | Round 5 completed 2026-12-29 |
+| Files currently dirty | Docs & Round 4 screenshots ready for final commit |
 | Blockers | None |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`.
@@ -208,8 +208,8 @@ Changelog
 - [x] Remove unused code / compiler warnings; run `swiftlint --strict` and `swiftformat --lint`
 
 ### Phase 3: Craft, QA & Polish
-- [ ] Run 5 full test/fix/polish rounds: clean Release builds (0 warnings, `codesign --verify --deep --strict`), synthetic-fixture screenshots (Light/Dark, small/large windows, iPhone/iPad where supported), edge/error/offline stress tests, `ISSUES.md` fixes
-- [ ] Keep `README.md`, `DESIGN.md` (if UI app), `ISSUES.md`, `DECISIONS.md`, `PROGRESS.md`, and `NEEDS_HUMAN.md` current
+- [x] Run 5 full test/fix/polish rounds: clean Release builds (0 warnings, `codesign --verify --deep --strict`), synthetic-fixture screenshots (Light/Dark, small/large windows, iPhone/iPad where supported), edge/error/offline stress tests, `ISSUES.md` fixes
+- [x] Keep `README.md`, `DESIGN.md` (if UI app), `ISSUES.md`, `DECISIONS.md`, `PROGRESS.md`, and `NEEDS_HUMAN.md` current
 
 ### Phase 4: Visibility-Compliant Publishing
 - [ ] Push `main` to Gitea (`orangepi`) source of truth

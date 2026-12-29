@@ -42,3 +42,8 @@ Tracking bugs, visual flaws, accessibility gaps, and polish items discovered acr
 - **[BUG-R3-02]** macOS Settings sidebar `VERSION` footer truncated the full stamp (`2026.12.29 (2026122904, 33a7…`) -> switched sidebar footer to concise `YYYY.M.D · <commit>` with full stamp `.help(...)` tooltip (full stamp remains prominently displayed inside About).
 - **[BUG-R3-03]** `DeviceDetailServicesSection` rendered `AirPlay :7,000` with a locale comma because `Text(":\(service.port)")` uses `LocalizedStringKey` interpolation -> changed to `Text(verbatim: ":\(service.port)")`.
 - **[QA-R3-04]** `ipad-main-dark.png` showed the Home Screen during cold boot (revealed the new emerald-radar AppIcon renders cleanly on both Home Screen and Dock!). Recapturing with a post-launch wait so the actual iPad `NavigationSplitView` is verified.
+
+## Round 5 — Clean Verification Pass — 2026-12-29
+- Visually verified all Round 4 screenshots (`macos-main-light.png`, `macos-main-dark.png`, `macos-settings-about-dark.png`, `macos-settings-diagnostics-dark.png`, `ipad-main-dark.png`, `ios-main-light.png`, `ios-main-dark.png`, `macos-empty-dark.png`).
+- Confirmed: `AirPlay :7000` (no comma), `Media Remote`, `Time Machine`, `+1` multi-IP badge, `MAC` copy chip, `2026.12.29 · f09c064` sidebar footer (untruncated), full version stamp in About, `RECENT LOGS (7)` in Diagnostics, crisp emerald-radar AppIcon on iPad Home Screen and Dock, clean single empty state.
+- Zero functional bugs or embarrassing visual flaws remaining.
