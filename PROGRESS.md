@@ -97,3 +97,21 @@
   - `BUG-R3-03`: `AirPlay :7,000` locale comma in port number (`Text(verbatim:)` fix).
 - Generated emerald-radar `AppIcon.appiconset` for iOS (light/dark/tinted) and macOS (16–1024px).
 - Captured & inspected full synthetic-fixture screenshot suite in `docs/screenshots/`.
+
+## 2026-12-29 — Phase 4: Publishing & Closeout
+
+- **Round 5 verification (task-656, exit 0):**
+  - `make lint`: `swiftlint --strict` 0 violations, 0 serious in 46 files; `swiftformat --lint` 0/46 require formatting.
+  - `BonjourCore` `swift test`: 61 tests in 24 suites passed.
+  - macOS & iOS Simulator (`iPhone 17`) `xcodebuild test`: 7 tests in 3 suites passed on both platforms.
+  - `codesign --verify --deep --strict`: `CODESIGN OK`. Release stamp: `2026.12.29` / `2026122905` / `f09c064`.
+  - Zero booted simulators and zero lingering `BonjourScanner` processes.
+- **Privacy & project check:** No `DEVELOPMENT_TEAM` in `project.xcproj`, `Config/Local.xcconfig` gitignored, privacy grep clean.
+- **Gitea & GitHub:**
+  - Pushed `main` to Gitea `vds/BonjourScanner` (`fd04158`).
+  - Created public GitHub repo `https://github.com/vernonstinebaker/BonjourScanner`.
+  - Configured Gitea push mirror `remote_mirror_xpTT9wK9mI` (`sync_on_commit: true`, `interval: 8h0m0s`, `last_error: ""`); initial sync verified matching `HEAD` `fd041580363c2fb3b7927432cc064493a8067779`.
+- **Portfolio (`vernonstinebaker.github.io`):**
+  - Published commit `8a60873` on `master` adding `projects/bonjourscanner.html`, `assets/bonjourscanner-card.svg`, 6 synthetic screenshots + `-sm.jpg` thumbnails, `#apps` card in `index.html`, alphabetical `data/stats-config.json` entry, and refreshed `data/stats.js`. Privacy grep clean; only public site files committed.
+  - Targeted update recorded in `portfolio/PLAN.md` (with pre/post backups in `/tmp/portfolio-tmp/backups/`).
+- **Closeout:** Removed resolved mirror item from `NEEDS_HUMAN.md`, marked `PLAN.md` ledger `done` (`Complete`), committed and pushed to Gitea + synced mirror.

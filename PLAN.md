@@ -5,13 +5,13 @@
 
 | Field | Value |
 |---|---|
-| Status | `in_progress` |
-| Current phase | Phase 4: Visibility-Compliant Publishing |
-| Next step | Commit final docs, push Gitea, create public GitHub repo + mirror check, update portfolio |
-| Last verified commit | `f09c064` |
+| Status | `done` |
+| Current phase | Complete |
+| Next step | None |
+| Last verified commit | `fd04158` |
 | Build/Test gate | Round 5 green: `make lint` (0/46), `swift test` (61/61), macOS & iOS tests (7/7 each), Release builds (0 Swift warnings), `CODESIGN OK` |
-| Last verification | Round 5 completed 2026-12-29 |
-| Files currently dirty | Docs & Round 4 screenshots ready for final commit |
+| Last verification | 2026-12-29 (Gitea + GitHub mirror `fd04158` synced, portfolio `8a60873` published) |
+| Files currently dirty | None |
 | Blockers | None |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`.
@@ -212,7 +212,7 @@ Changelog
 - [x] Keep `README.md`, `DESIGN.md` (if UI app), `ISSUES.md`, `DECISIONS.md`, `PROGRESS.md`, and `NEEDS_HUMAN.md` current
 
 ### Phase 4: Visibility-Compliant Publishing
-- [ ] Push `main` to Gitea (`orangepi`) source of truth
-- [ ] Create/verify public GitHub push mirror (`sync_on_commit: true`, `interval: "8h0m0s"`) and confirm matching HEAD
-- [ ] Update `~/Programming/Websites/portfolio` (`index.html`, `projects/`, `assets/`, `data/stats-config.json`, `data/stats.js`) following `portfolio/AGENTS.md` and `portfolio/PLAN.md`
+- [x] Push `main` to Gitea (`orangepi`) source of truth
+- [x] Create/verify public GitHub push mirror (`sync_on_commit: true`, `interval: "8h0m0s"`) and confirm matching HEAD
+- [x] Update `~/Programming/Websites/portfolio` (`index.html`, `projects/`, `assets/`, `data/stats-config.json`, `data/stats.js`) following `portfolio/AGENTS.md` and `portfolio/PLAN.md`
 <!-- FLEET-MODERNIZATION-CHECKLIST-END -->
