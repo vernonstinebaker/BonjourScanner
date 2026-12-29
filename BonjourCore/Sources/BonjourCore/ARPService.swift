@@ -28,7 +28,7 @@ public protocol DeviceDiscoverer {
 public protocol ARPServiceProtocol: IPAddressResolver, MACAddressResolver, DeviceDiscoverer {}
 
 /// Handles network scanning operations including ARP, MAC lookup, and subnet discovery
-public class ARPService: ARPServiceProtocol {
+public final class ARPService: ARPServiceProtocol, Sendable {
     // MARK: - ARPCache (hybrid sync/async)
     // Provides TTL-backed caching for local IP (30s) and per-subnet IP lists (5m).
     // Sync callers get a fast path (may return stale while a refresh occurs in background).
@@ -65,10 +65,10 @@ public class ARPService: ARPServiceProtocol {
     private let ouiLoader = OUILoader()
      private let worker: ARPWorker
      private let simulatedSubnetIPs: [String]?
-     private let simulatedDiscover: ((String) async throws -> (String?, String?))?
+     private let simulatedDiscover: (@Sendable (String) async throws -> (String?, String?))?
 
 
-    public init(simulatedSubnetIPs: [String]? = nil, simulatedDiscover: ((String) async throws -> (String?, String?))? = nil) {
+    public init(simulatedSubnetIPs: [String]? = nil, simulatedDiscover: (@Sendable (String) async throws -> (String?, String?))? = nil) {
         self.worker = ARPWorker()
         self.simulatedSubnetIPs = simulatedSubnetIPs
         self.simulatedDiscover = simulatedDiscover
@@ -259,9 +259,8 @@ public class ARPService: ARPServiceProtocol {
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             let r = getnameinfo(&addr, socklen_t(addr.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
             guard r == 0 else { continue }
-            // Fallback for pre-iOS18: ensure null-terminated then validate UTF8
-            let ip = String(cString: host)
-            let name = String(cString: ifa.ifa_name)
+            let ip = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            let name = String(decoding: Data(bytes: ifa.ifa_name, count: strlen(ifa.ifa_name)), as: UTF8.self)
             let isEnInterface = name.hasPrefix("en")
             let isLinkLocal = ip.hasPrefix("169.254.")
             candidates.append((ip: ip, name: name, isEnInterface: isEnInterface, isLinkLocal: isLinkLocal))

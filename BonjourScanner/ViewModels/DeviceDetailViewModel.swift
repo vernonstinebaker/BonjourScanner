@@ -1,5 +1,6 @@
-import Foundation
+import BonjourCore
 import Combine
+import Foundation
 
 class DeviceDetailViewModel: ObservableObject {
     private let deviceStore: DeviceStore

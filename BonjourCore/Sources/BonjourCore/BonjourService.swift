@@ -6,10 +6,9 @@
 //
 
 import Foundation
-import BonjourCore
 
 @MainActor
-public class BonjourService: NSObject, NetServiceDelegate {
+public class BonjourService: NSObject, @MainActor NetServiceDelegate {
     private var deviceStore: DeviceStore!
     private let logger: LoggingService.Logger
     private let loggingCoordinator: LoggingCoordinator

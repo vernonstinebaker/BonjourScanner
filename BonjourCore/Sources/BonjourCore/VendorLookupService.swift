@@ -1,5 +1,4 @@
 import Foundation
-import BonjourCore
 
 /// Protocol abstraction for vendor lookups (MAC -> Vendor)
 public protocol VendorLookupServiceProtocol: Sendable {

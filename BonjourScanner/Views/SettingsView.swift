@@ -1,3 +1,4 @@
+import BonjourCore
 import SwiftUI
 
 struct SettingsView: View {

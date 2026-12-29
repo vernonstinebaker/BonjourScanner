@@ -11,7 +11,7 @@ public enum BonjourEvent: Equatable, Sendable {
 /// Main-actor isolated Bonjour browser exposing an AsyncStream of events.
 /// NetServiceBrowser objects must be created and used on the main thread / main runloop.
 @MainActor
-public final class BonjourBrowser: NSObject, NetServiceBrowserDelegate {
+public final class BonjourBrowser: NSObject, @MainActor NetServiceBrowserDelegate {
     public typealias Event = BonjourEvent
 
     // Stream + continuation
@@ -121,11 +121,12 @@ public struct BonjourBrowserHandle: Sendable {
 
 public extension BonjourBrowser {
     func makeHandle() -> BonjourBrowserHandle {
-        BonjourBrowserHandle(start: { domain in
+        let stream = events()
+        return BonjourBrowserHandle(start: { [weak self] domain in
             Task { @MainActor [weak self] in self?.start(domain: domain) }
-        }, stop: {
+        }, stop: { [weak self] in
             Task { @MainActor [weak self] in self?.stop() }
-        }, events: { [stream = self.events()] in
+        }, events: {
             stream
         })
     }

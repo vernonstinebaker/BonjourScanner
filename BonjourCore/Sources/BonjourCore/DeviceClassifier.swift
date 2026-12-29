@@ -1,14 +1,13 @@
 import Foundation
-import BonjourCore
 
 public struct DeviceClassifier {
-    public struct Classification {
+    public struct Classification: Sendable {
         let type: String?
         let confidence: DeviceTypeConfidence
         let reason: String
     }
 
-    public enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible {
+    public enum DeviceTypeConfidence: Int, Comparable, CustomStringConvertible, Sendable {
         case unknown = 0, low = 1, medium = 2, high = 3
 
         public static func < (lhs: DeviceTypeConfidence, rhs: DeviceTypeConfidence) -> Bool {
@@ -29,7 +28,7 @@ public struct DeviceClassifier {
         }
     }
 
-    public struct Context {
+    public struct Context: Sendable {
         let hostname: String
         let vendor: String?
         let modelHint: String?
@@ -39,7 +38,7 @@ public struct DeviceClassifier {
     // MARK: - Strategy Pattern for Extensible Classification
 
     /// Protocol for classification strategies
-    protocol ClassificationStrategy {
+    protocol ClassificationStrategy: Sendable {
         func classify(context: Context) -> Classification?
         var priority: Int { get } // Higher priority = evaluated first
     }
@@ -65,7 +64,7 @@ public struct DeviceClassifier {
         let servicePatterns: [ServicePattern]
         let priority: Int
 
-        struct ServicePattern {
+        struct ServicePattern: Sendable {
             let requiredServices: Set<String>
             let excludedServices: Set<String>
             let deviceType: String
@@ -101,7 +100,7 @@ public struct DeviceClassifier {
     struct VendorServiceStrategy: ClassificationStrategy {
         let vendorPatterns: [String]
         let servicePatterns: [String]
-        let deviceTypeBuilder: (String) -> String
+        let deviceTypeBuilder: @Sendable (String) -> String
         let priority: Int
 
         func classify(context: Context) -> Classification? {

@@ -1,3 +1,4 @@
+import BonjourCore
 import SwiftUI
 
 struct ContentView: View {

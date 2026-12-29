@@ -5,6 +5,7 @@
 //  Created by Vernon Stinebaker on 9/9/25.
 //
 
+import BonjourCore
 import SwiftUI
 
 @main

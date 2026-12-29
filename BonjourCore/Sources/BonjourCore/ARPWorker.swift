@@ -63,7 +63,7 @@ actor ARPWorker {
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
             let r = getnameinfo(&addr, socklen_t(addr.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
             guard r == 0 else { continue }
-            let ip = String(cString: host)
+            let ip = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
 
             let name = String(cString: ifa.ifa_name)
             let isEnInterface = name.hasPrefix("en")
@@ -163,25 +163,17 @@ actor ARPWorker {
                         if sa.sa_family == UInt8(AF_LINK) && bit == RTAX_GATEWAY {
                             let saLen = Int(sa.sa_len)
                             let sockaddrDlSize = MemoryLayout<sockaddr_dl>.size
-                            guard saLen >= sockaddrDlSize && saPtr.advanced(by: saLen) <= end else {
-                                saPtr = advancePast(sockaddr: sa, from: saPtr)
-                                continue
-                            }
-                            saPtr.withMemoryRebound(to: sockaddr_dl.self, capacity: 1) { sdlPtr in
-                                let sdl = sdlPtr.pointee
+                            if saLen >= sockaddrDlSize, saPtr.advanced(by: saLen) <= end,
+                               let dataOffset = MemoryLayout<sockaddr_dl>.offset(of: \sockaddr_dl.sdl_data) {
+                                let sdl = saPtr.withMemoryRebound(to: sockaddr_dl.self, capacity: 1) { $0.pointee }
                                 let macLen = Int(sdl.sdl_alen)
-                                guard macLen == 6 else {
-                                    saPtr = advancePast(sockaddr: sa, from: saPtr)
-                                    return
+                                if macLen == 6 {
+                                    let base = saPtr.advanced(by: dataOffset + Int(sdl.sdl_nlen) + Int(sdl.sdl_slen))
+                                    if base.advanced(by: 6) <= end {
+                                        let bytes = base.assumingMemoryBound(to: UInt8.self)
+                                        gwMAC = MACAddress(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5])
+                                    }
                                 }
-                                let dataOffset = MemoryLayout<sockaddr_dl>.offset(of: \sockaddr_dl.sdl_data)!
-                                let base = saPtr.advanced(by: dataOffset + Int(sdl.sdl_nlen) + Int(sdl.sdl_slen))
-                                guard base.advanced(by: 6) <= end else {
-                                    saPtr = advancePast(sockaddr: sa, from: saPtr)
-                                    return
-                                }
-                                let bytes = base.assumingMemoryBound(to: UInt8.self)
-                                gwMAC = MACAddress(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5])
                             }
                         }
                         saPtr = advancePast(sockaddr: sa, from: saPtr)
