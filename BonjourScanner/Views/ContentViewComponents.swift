@@ -184,7 +184,6 @@ struct DiscoveryToolbarButtons: View {
     let isPaused: Bool
     let togglePauseAction: () -> Void
     let refreshAction: () -> Void
-    let saveAction: () -> Void
     let settingsAction: () -> Void
 
     var body: some View {
@@ -202,12 +201,6 @@ struct DiscoveryToolbarButtons: View {
         }
         .help("Refresh devices (⌘R)")
         .accessibilityLabel("Refresh devices")
-
-        Button(action: saveAction) {
-            Label("Save", systemImage: "square.and.arrow.down")
-        }
-        .help("Save offline snapshot (⌘S)")
-        .accessibilityLabel("Save snapshot")
 
         Button(action: settingsAction) {
             Label("Settings", systemImage: "gearshape")

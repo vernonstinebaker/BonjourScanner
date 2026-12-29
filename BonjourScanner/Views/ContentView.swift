@@ -218,7 +218,6 @@ struct ContentView: View {
                 isPaused: appModel.isPaused,
                 togglePauseAction: { appModel.togglePauseResume() },
                 refreshAction: { appModel.refresh() },
-                saveAction: { appModel.saveOfflineData() },
                 settingsAction: { isSettingsPresented = true }
             )
         }
