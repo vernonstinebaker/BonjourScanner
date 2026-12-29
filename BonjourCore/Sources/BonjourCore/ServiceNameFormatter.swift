@@ -36,6 +36,8 @@ public enum ServiceNameFormatter {
         ServiceRule(["_asquic._udp"], "ASQUIC"),
         ServiceRule(["_rfb._tcp"], "VNC", standardPort: 5900, formatPort: true),
         ServiceRule(["_sftp-ssh._tcp"], "SFTP", standardPort: 22, formatPort: true),
+        ServiceRule(["_mediaremotetv._tcp"], "Media Remote"),
+        ServiceRule(["_adisk._tcp"], "Time Machine"),
         ServiceRule(["_remotepairing._tcp"], "Remote Pairing"),
         ServiceRule(["_apple-mobdev2._tcp"], "Mobile Device"),
         ServiceRule(["_telnet._tcp"], "Telnet", standardPort: 23, formatPort: true),

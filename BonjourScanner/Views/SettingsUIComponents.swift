@@ -116,7 +116,7 @@ struct SettingsActionButtonStyle: ButtonStyle {
     }
 
     private var foregroundColor: Color {
-        if isPrimary { return .white }
+        if isPrimary { return AppTheme.onAccent }
         if isDestructive { return .red }
         return .primary
     }

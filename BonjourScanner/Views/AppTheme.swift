@@ -25,6 +25,23 @@ enum AppTheme {
         #endif
     }
 
+    /// High-contrast foreground ink for text/icons rendered on top of `AppTheme.accent`.
+    static var onAccent: Color {
+        #if os(macOS)
+            Color(nsColor: NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                    ? NSColor(white: 0.05, alpha: 1)
+                    : NSColor.white
+            })
+        #else
+            Color(uiColor: UIColor { traits in
+                traits.userInterfaceStyle == .dark
+                    ? UIColor(white: 0.05, alpha: 1)
+                    : UIColor.white
+            })
+        #endif
+    }
+
     static var accentSoft: Color {
         accent.opacity(0.14)
     }

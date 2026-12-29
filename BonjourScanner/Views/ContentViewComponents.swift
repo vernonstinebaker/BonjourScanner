@@ -24,10 +24,10 @@ struct DiscoveryStatusHeader: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
-                SettingsTagBadge(
-                    text: storageBadgeText,
-                    tint: isICloudAvailable ? AppTheme.accent : .secondary
-                )
+                let badgeTint: Color = storageBadgeText == "Demo"
+                    ? .orange
+                    : (isICloudAvailable ? AppTheme.accent : .secondary)
+                SettingsTagBadge(text: storageBadgeText, tint: badgeTint)
             }
 
             HStack(spacing: 8) {
@@ -62,9 +62,9 @@ struct DeviceFilterBar: View {
                     } label: {
                         Text(filter.rawValue)
                             .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .foregroundStyle(presenceFilter == filter ? .white : .primary)
+                            .padding(.horizontal, 11)
+                            .frame(minHeight: 28)
+                            .foregroundStyle(presenceFilter == filter ? AppTheme.onAccent : .primary)
                             .background(
                                 Capsule()
                                     .fill(presenceFilter == filter ? AppTheme.accent : AppTheme.surfaceBackground)
@@ -93,8 +93,8 @@ struct DeviceFilterBar: View {
                     } label: {
                         Label(selectedDeviceType ?? "Type", systemImage: "line.3.horizontal.decrease")
                             .font(.caption.weight(.medium))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
+                            .padding(.horizontal, 11)
+                            .frame(minHeight: 28)
                             .background(Capsule().fill(AppTheme.surfaceBackground))
                             .overlay(Capsule().strokeBorder(AppTheme.hairline, lineWidth: 1))
                     }
@@ -113,8 +113,8 @@ struct DeviceFilterBar: View {
                     } label: {
                         Label(selectedVendor ?? "Vendor", systemImage: "building.2")
                             .font(.caption.weight(.medium))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
+                            .padding(.horizontal, 11)
+                            .frame(minHeight: 28)
                             .background(Capsule().fill(AppTheme.surfaceBackground))
                             .overlay(Capsule().strokeBorder(AppTheme.hairline, lineWidth: 1))
                     }
@@ -194,21 +194,25 @@ struct DiscoveryToolbarButtons: View {
                 systemImage: isPaused ? "play.fill" : "pause.fill"
             )
         }
+        .help(isPaused ? "Resume discovery (⌘P)" : "Pause discovery (⌘P)")
         .accessibilityLabel(isPaused ? "Resume discovery" : "Pause discovery")
 
         Button(action: refreshAction) {
             Label("Refresh", systemImage: "arrow.clockwise")
         }
+        .help("Refresh devices (⌘R)")
         .accessibilityLabel("Refresh devices")
 
         Button(action: saveAction) {
             Label("Save", systemImage: "square.and.arrow.down")
         }
+        .help("Save offline snapshot (⌘S)")
         .accessibilityLabel("Save snapshot")
 
         Button(action: settingsAction) {
             Label("Settings", systemImage: "gearshape")
         }
+        .help("Open Settings (⌘,)")
         .accessibilityLabel("Open settings")
     }
 }

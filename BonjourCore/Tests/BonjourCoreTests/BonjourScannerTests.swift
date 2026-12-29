@@ -51,6 +51,8 @@ struct BonjourScannerTests {
         #expect(ServiceNameFormatter.displayName(port: 80, type: "_googlecast._tcp", instanceName: "Chromecast") == "Chromecast")
         #expect(ServiceNameFormatter.displayName(port: 80, type: "_spotify-connect._tcp", instanceName: "Spotify") == "Spotify")
         #expect(ServiceNameFormatter.displayName(port: 80, type: "_sonos._tcp", instanceName: "Sonos") == "Sonos")
+        #expect(ServiceNameFormatter.displayName(port: 49152, type: "_mediaremotetv._tcp.", instanceName: "Remote") == "Media Remote")
+        #expect(ServiceNameFormatter.displayName(port: 445, type: "_adisk._tcp.", instanceName: "Time Machine") == "Time Machine")
     }
 
     @MainActor

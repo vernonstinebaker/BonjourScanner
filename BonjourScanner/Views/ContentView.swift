@@ -16,6 +16,7 @@ struct ContentView: View {
 
     @State private var selectedDeviceKey: String?
     @State private var isSettingsPresented = false
+    @State private var settingsInitialSection: SettingsSection = .general
     @State private var searchText = ""
     @State private var presenceFilter: PresenceFilter = .all
     @State private var selectedDeviceType: String?
@@ -61,18 +62,24 @@ struct ContentView: View {
         }
         .tint(AppTheme.accent)
         .sheet(isPresented: $isSettingsPresented) {
-            SettingsView(dismissAction: { isSettingsPresented = false })
+            SettingsView(dismissAction: { isSettingsPresented = false }, initialSection: settingsInitialSection)
                 .environment(appModel)
         }
         .onReceive(NotificationCenter.default.publisher(for: .showSettingsRequested)) { _ in
             isSettingsPresented = true
+        }
+        .onChange(of: filteredKeys) { _, keys in
+            ensureSelection(in: keys)
+        }
+        .onAppear {
+            handleDemoSettingsArg()
+            ensureSelection(in: filteredKeys)
         }
     }
 
     private var splitLayout: some View {
         NavigationSplitView {
             deviceListColumn(isCompact: false)
-                .navigationTitle("BonjourScanner")
                 .navigationSplitViewColumnWidth(min: 330, ideal: 390, max: 480)
                 .toolbar { toolbarContent }
         } detail: {
@@ -81,6 +88,7 @@ struct ContentView: View {
                     .id(key)
             } else if appModel.devices.isEmpty {
                 emptyStateView
+                    .navigationTitle("BonjourScanner")
             } else {
                 ContentUnavailableView(
                     "Select a Device",
@@ -91,6 +99,7 @@ struct ContentView: View {
                     )
                 )
                 .background(AppTheme.windowBackground)
+                .navigationTitle("BonjourScanner")
             }
         }
         .searchable(text: $searchText, prompt: "Search hostname, IP, vendor, service…")
@@ -142,8 +151,15 @@ struct ContentView: View {
             Divider()
 
             if filteredKeys.isEmpty {
-                emptyStateView
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if isCompact {
+                    emptyStateView
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    Text(hasActiveFilters ? "No matching devices" : "No devices discovered yet")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else {
                 ScrollView {
                     LazyVStack(spacing: 8) {
@@ -154,6 +170,9 @@ struct ContentView: View {
                         }
                     }
                     .padding(14)
+                    #if !os(macOS)
+                        .padding(.bottom, isCompact ? 80 : 12)
+                    #endif
                 }
             }
         }
@@ -192,13 +211,6 @@ struct ContentView: View {
         )
     }
 
-    private func clearFilters() {
-        searchText = ""
-        presenceFilter = .all
-        selectedDeviceType = nil
-        selectedVendor = nil
-    }
-
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItemGroup(placement: .automatic) {
@@ -211,19 +223,48 @@ struct ContentView: View {
             )
         }
     }
+}
 
-    private var statusDotColor: Color {
+private extension ContentView {
+    func ensureSelection(in keys: [String]) {
+        #if !os(macOS)
+            guard horizontalSizeClass == .regular else { return }
+        #endif
+        if let current = selectedDeviceKey, keys.contains(current) { return }
+        selectedDeviceKey = keys.first
+    }
+
+    func handleDemoSettingsArg() {
+        let args = ProcessInfo.processInfo.arguments
+        guard let index = args.firstIndex(of: "--demo-settings") else { return }
+        if index + 1 < args.count {
+            let name = args[index + 1].lowercased()
+            if let matched = SettingsSection.allCases.first(where: { $0.rawValue.lowercased() == name }) {
+                settingsInitialSection = matched
+            }
+        }
+        isSettingsPresented = true
+    }
+
+    func clearFilters() {
+        searchText = ""
+        presenceFilter = .all
+        selectedDeviceType = nil
+        selectedVendor = nil
+    }
+
+    var statusDotColor: Color {
         if appModel.isDemoMode { return .orange }
         return appModel.isPaused ? .orange : AppTheme.accent
     }
 
-    private var statusSummaryText: String {
+    var statusSummaryText: String {
         if appModel.isDemoMode { return "Synthetic fixture session" }
         if appModel.isPaused { return "Discovery paused" }
         return appModel.bonjourService.getDiscoveryStatus()
     }
 
-    private var storageBadgeText: String {
+    var storageBadgeText: String {
         if appModel.isDemoMode { return "Demo" }
         return appModel.isICloudAvailable ? "iCloud" : "Local"
     }

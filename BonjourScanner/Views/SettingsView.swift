@@ -31,6 +31,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 struct SettingsView: View {
     @Environment(AppModel.self) private var appModel
     var dismissAction: (() -> Void)?
+    var initialSection: SettingsSection = .general
 
     @State private var selectedSection: SettingsSection = .general
     @State private var showClearAllConfirmation = false
@@ -43,6 +44,7 @@ struct SettingsView: View {
             macOSSettingsShell
                 .frame(minWidth: 740, minHeight: 520)
                 .background(AppTheme.windowBackground)
+                .onAppear { selectedSection = initialSection }
         #else
             iOSSettingsSheet
         #endif
