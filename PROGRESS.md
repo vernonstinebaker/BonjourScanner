@@ -122,3 +122,10 @@
 - **`BUG-IOS-02` (Stuck pause & single-consumer `AsyncStream` termination on restart):** `BonjourService.stopDiscovery()` permanently set `isPaused = true` and cancelled `eventsTask`, permanently terminating the single-consumer `AsyncStream` from `BonjourBrowser`. Reset `isPaused = false` on `startDiscovery()`, kept `eventsTask` alive across stop/start/restart (filtering `.found`/`.removed` while paused), added `restartDiscovery()` / `BonjourBrowser.restart()`, and updated `AppModel.performRefresh()` to call `restartDiscovery()`.
 - **Regression tests added:** `BonjourCore/Tests/BonjourCoreTests/BonjourRestartTests.swift` and `BonjourScannerTests/InfoPlistBonjourServicesTests.swift`.
 - **Verification:** `make lint` 0/46 violations & 0/46 formatting diffs; `BonjourCore` `swift test` **63/63 in 25 suites**; macOS app tests **8/8 in 4 suites**; iOS Simulator app tests **8/8 in 4 suites**; clean Release builds for macOS and `generic/platform=iOS` (0 Swift warnings).
+- **Live confirmation (`vdsiPadMini`):** `b661a25` resolved **34 live services across 12 service types** with **0 errors**.
+
+## 2026-12-29 — Post-Deploy Fix: `AppTheme` Background Render Thread Crash (`BUG-IOS-03`)
+
+- Crash report `BonjourScanner-2026-12-29-180842.ips` on `vdsiPadMini` pinpointed `EXC_BREAKPOINT` inside `AppTheme.accent` dynamic `UIColor` closure when SwiftUI's `renderAsync` thread resolved colors off the main actor under `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`.
+- Marked `nonisolated enum AppTheme` and cached `accent` / `onAccent` as `static let`.
+- Added detached-thread regression test `BonjourScannerTests/AppThemeTests.swift`.

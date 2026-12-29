@@ -7,9 +7,10 @@ import SwiftUI
 #endif
 
 /// Adaptive Light & Dark design tokens for BonjourScanner.
-enum AppTheme {
+/// Marked `nonisolated` so SwiftUI's async display-link render thread can safely resolve dynamic color providers.
+nonisolated enum AppTheme {
     /// Primary emerald/teal signal accent with strong AA contrast in both Light and Dark modes.
-    static var accent: Color {
+    static let accent: Color = {
         #if os(macOS)
             Color(nsColor: NSColor(name: nil) { appearance in
                 appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -23,10 +24,10 @@ enum AppTheme {
                     : UIColor(red: 10 / 255, green: 127 / 255, blue: 90 / 255, alpha: 1)
             })
         #endif
-    }
+    }()
 
     /// High-contrast foreground ink for text/icons rendered on top of `AppTheme.accent`.
-    static var onAccent: Color {
+    static let onAccent: Color = {
         #if os(macOS)
             Color(nsColor: NSColor(name: nil) { appearance in
                 appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
@@ -40,7 +41,7 @@ enum AppTheme {
                     : UIColor.white
             })
         #endif
-    }
+    }()
 
     static var accentSoft: Color {
         accent.opacity(0.14)
