@@ -59,7 +59,7 @@ public extension AppModel {
     func performRefresh() async {
         loggingCoordinator.log("🔄 Refreshing device status", level: .info)
         await performARPScan()
-        startBonjourDiscovery()
+        bonjourService.restartDiscovery()
         loggingCoordinator.log("✅ Refresh completed", level: .info)
     }
 

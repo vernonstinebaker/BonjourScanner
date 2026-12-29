@@ -24,13 +24,14 @@ public final class BonjourBrowser: NSObject, @MainActor NetServiceBrowserDelegat
     private let enableSystemBrowsing: Bool
 
     /// Common service types to browse when started
-    private let commonServiceTypes: [String] = [
+    public static let commonServiceTypes: [String] = [
         "_http._tcp.", "_https._tcp.", "_ssh._tcp.", "_smb._tcp.",
         "_afpovertcp._tcp.", "_airplay._tcp.", "_raop._tcp.", "_hap._tcp.",
         "_homekit._tcp.", "_miio._udp.", "_ipp._tcp.", "_printer._tcp.",
         "_googlecast._tcp.", "_spotify-connect._tcp.", "_rfb._tcp.",
         "_mediaremotetv._tcp.", "_asquic._udp.", "_companion-link._tcp.",
-        "_touch-able._tcp.", "_sleep-proxy._udp.", "_device-info._tcp."
+        "_touch-able._tcp.", "_sleep-proxy._udp.", "_device-info._tcp.",
+        "_adisk._tcp."
     ]
 
     public init(enableSystemBrowsing: Bool = true) {
@@ -53,7 +54,7 @@ public final class BonjourBrowser: NSObject, @MainActor NetServiceBrowserDelegat
         guard !started else { return }
         started = true
         guard enableSystemBrowsing else { return }
-        for type in commonServiceTypes {
+        for type in Self.commonServiceTypes {
             if serviceBrowsers[type] != nil { continue }
             let browser = NetServiceBrowser()
             browser.delegate = self
@@ -67,6 +68,11 @@ public final class BonjourBrowser: NSObject, @MainActor NetServiceBrowserDelegat
         started = false
         serviceBrowsers.values.forEach { $0.stop() }
         serviceBrowsers.removeAll()
+    }
+
+    public func restart(domain: String = "local.") {
+        stop()
+        start(domain: domain)
     }
 
     // MARK: - NetServiceBrowserDelegate
@@ -108,20 +114,24 @@ public final class BonjourBrowser: NSObject, @MainActor NetServiceBrowserDelegat
 public struct BonjourBrowserHandle: Sendable {
     private let _start: @Sendable (_ domain: String) -> Void
     private let _stop: @Sendable () -> Void
+    private let _restart: @Sendable (_ domain: String) -> Void
     private let _events: @Sendable () -> AsyncStream<BonjourEvent>
 
     init(
         start: @escaping @Sendable (_ domain: String) -> Void,
         stop: @escaping @Sendable () -> Void,
+        restart: @escaping @Sendable (_ domain: String) -> Void,
         events: @escaping @Sendable () -> AsyncStream<BonjourEvent>
     ) {
         _start = start
         _stop = stop
+        _restart = restart
         _events = events
     }
 
     public func start(domain: String = "local.") { _start(domain) }
     public func stop() { _stop() }
+    public func restart(domain: String = "local.") { _restart(domain) }
     public func events() -> AsyncStream<BonjourEvent> { _events() }
 }
 
@@ -132,6 +142,8 @@ public extension BonjourBrowser {
             Task { @MainActor [weak self] in self?.start(domain: domain) }
         }, stop: { [weak self] in
             Task { @MainActor [weak self] in self?.stop() }
+        }, restart: { [weak self] domain in
+            Task { @MainActor [weak self] in self?.restart(domain: domain) }
         }, events: {
             stream
         })

@@ -45,21 +45,37 @@ public class BonjourService: NSObject, @MainActor NetServiceDelegate {
 
     // MARK: - Public Interface
 
-    /// Starts Bonjour service discovery
+    /// Starts Bonjour service discovery (resumes if previously stopped)
     public func startDiscovery() {
-        guard !isPaused else {
-            loggingCoordinator.log("⚠️ Discovery is paused, not starting", level: .warn)
-            return
-        }
+        isPaused = false
         loggingCoordinator.log("🚀 Starting Bonjour service discovery (BonjourBrowser)", level: .info)
         browserHandle.start()
-        // Listen to browser events and resolve services as they arrive
-        eventsTask?.cancel()
+        startEventListener()
+    }
+
+    /// Restarts Bonjour service discovery, clearing stale resolve cooldowns and re-querying mDNS
+    public func restartDiscovery() {
+        isPaused = false
+        resolvingServices.forEach { $0.stop() }
+        resolvingServices.removeAll()
+        inFlightResolveKeys.removeAll()
+        recentResolves.removeAll()
+        loggingCoordinator.log("🔄 Restarting Bonjour service discovery (BonjourBrowser)", level: .info)
+        browserHandle.restart()
+        startEventListener()
+    }
+
+    private func startEventListener() {
+        // Keep a single consumer on the AsyncStream across stop/start/restart;
+        // cancelling an active AsyncStream iterator permanently terminates it.
+        guard eventsTask == nil else { return }
         eventsTask = Task { [weak self] in
             guard let self else { return }
             for await event in browserHandle.events() {
+                if Task.isCancelled { break }
                 switch event {
                 case let .found(name, type, domain):
+                    guard !isPaused else { continue }
                     // Deduplicate frequent or concurrent resolves
                     pruneRecentResolves()
                     let key = serviceKey(name: name, type: type, domain: domain)
@@ -74,11 +90,13 @@ public class BonjourService: NSObject, @MainActor NetServiceDelegate {
                     service.resolve(withTimeout: 5.0)
                     loggingCoordinator.log("🔍 Found service instance: \(name) (\(type)) - Resolving...", level: .debug)
                 case let .removed(name, type, _):
+                    guard !isPaused else { continue }
                     loggingCoordinator.log("❌ Service removed: \(name) (\(type))", level: .info)
                 case let .error(message):
                     loggingCoordinator.log("⚠️ Browser error: \(message)", level: .warn)
                 }
             }
+            eventsTask = nil
         }
     }
 
@@ -86,8 +104,6 @@ public class BonjourService: NSObject, @MainActor NetServiceDelegate {
     public func stopDiscovery() {
         isPaused = true
         browserHandle.stop()
-        eventsTask?.cancel()
-        eventsTask = nil
         loggingCoordinator.log("🛑 Stopped Bonjour service discovery", level: .info)
     }
 

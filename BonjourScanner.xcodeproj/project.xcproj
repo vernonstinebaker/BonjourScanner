@@ -29,6 +29,7 @@
           "target": "BonjourScanner",
           "exclusions": [
             "BonjourScannerApp.swift",
+            "Info.plist",
             "Views/ContentView.swift",
             "Views/DeviceCardView.swift",
             "Views/DeviceDetailClassificationSection.swift",
@@ -140,8 +141,8 @@
         "ENABLE_RESOURCE_ACCESS_USB": "NO",
         "ENABLE_USER_SELECTED_FILES": "readonly",
         "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "BonjourScanner/Info.plist",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.utilities",
-        "INFOPLIST_KEY_NSBonjourServices": "_http._tcp. _airplay._tcp.",
         "INFOPLIST_KEY_NSLocalNetworkUsageDescription": "This application needs local network access to scan for devices.",
         "INFOPLIST_KEY_NSLocationWhenInUseUsageDescription": "Location access is required to detect WiFi network information.",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
